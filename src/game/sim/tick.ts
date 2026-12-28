@@ -1,5 +1,5 @@
 import {
-  AD_SHIELD_COOLDOWN_S, AD_SHIELD_FRACTION, AD_SHIELD_INVULN_S, AIRSTRIKE_BOSS_CAP, AIRSTRIKE_MIN_WAVE,
+  AD_SHIELD_COOLDOWN_S, AD_SHIELD_FRACTION, AD_SHIELD_INVULN_S, AIM_MAX_Y, AIM_MIN_Y, AIRSTRIKE_BOSS_CAP, AIRSTRIKE_MIN_WAVE, FIELD_W,
   AIRSTRIKE_WAVE_LOCK, enemyHp, REPAIR_COST, REPAIR_FRACTION, sec, SUPPLY_INTERVAL_S, SUPPLY_MIN_S,
   SUPPLY_TAP_COOLDOWN_S, SURGE_COOLDOWN_S, SURGE_S, TechId,
 } from './balance';
@@ -13,6 +13,8 @@ import { restartWave, updateWave } from './waves';
 
 export type SimInput =
   | { type: 'move'; from: number; to: number }
+  | { type: 'aim'; x: number; y: number }
+  | { type: 'aimReset' }
   | { type: 'buy'; tier: number }
   | { type: 'supplyTap' }
   | { type: 'breach'; choice: 'ad' | 'repair' | 'retreat' }
@@ -36,6 +38,12 @@ export function applyInput(s: GameState, input: SimInput, out: SimEvent[]): void
   switch (input.type) {
     case 'move':
       if (s.phase !== 'breach') moveToken(s, input.from, input.to, out);
+      break;
+    case 'aim':
+      s.aim = { x: Math.min(FIELD_W, Math.max(0, input.x)), y: Math.min(AIM_MAX_Y, Math.max(AIM_MIN_Y, input.y)) };
+      break;
+    case 'aimReset':
+      s.aim = null;
       break;
     case 'buy':
       buyToken(s, input.tier, out);

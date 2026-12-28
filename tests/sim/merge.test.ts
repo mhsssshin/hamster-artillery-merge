@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TIER, mergeCost, SLOTS, tokenCost } from '../../src/game/sim/balance';
+import { GRID_COLS, GRID_ROWS, MAX_TIER, mergeCost, SLOTS, tokenCost } from '../../src/game/sim/balance';
 import type { SimEvent } from '../../src/game/sim/events';
 import { autoMergeOnce, buyToken, giveToken, moveToken } from '../../src/game/sim/merge';
 import { newRun } from './helpers';
@@ -7,6 +7,19 @@ import { newRun } from './helpers';
 const token = (tier: number) => ({ tier, cool: 0 });
 
 describe('merge', () => {
+  it('plays on a 4×4 board of 16 slots', () => {
+    const s = newRun();
+    expect([GRID_COLS, GRID_ROWS, SLOTS, s.board.length]).toEqual([4, 4, 16, 16]);
+    s.board.fill(null);
+    for (let i = 0; i < 16; i++) giveToken(s, 1, []);
+    expect(s.board.every(Boolean)).toBe(true);
+    expect(s.belt).toHaveLength(0);
+    s.seeds = 100;
+    expect(moveToken(s, 0, 15, [])).toBe(true);
+    expect(s.board[15]!.tier).toBe(2);
+    expect(s.board[0]).toBeNull();
+    expect(moveToken(s, 15, 16, [])).toBe(false);
+  });
   it('merges two equal tiers and charges mergeCost', () => {
     const s = newRun();
     s.seeds = 100;

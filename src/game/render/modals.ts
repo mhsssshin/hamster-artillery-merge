@@ -73,7 +73,8 @@ export function drawModal(ctx: CanvasRenderingContext2D, modal: Modal, host: Mod
     const b = sheet(ctx, host, 320, 250, L('잠시 멈춤', 'Paused'), true);
     button(ctx, 'resume', { x: b.x + 24, y: b.y + 60, w: b.w - 48, h: 52 }, { label: L('계속하기', 'Resume'), pressed: p }, () => host.open(null));
     button(ctx, 'sound', { x: b.x + 24, y: b.y + 122, w: b.w - 48, h: 48 }, { label: host.muted ? L('소리 켜기', 'Unmute') : L('소리 끄기', 'Mute'), fill: '#BFE6FF', pressed: p }, () => host.toggleMute());
-    text(ctx, L('Space 보급 · B 상점 · A 자동머지 · Esc 일시정지', 'Space supply · B shop · A auto · Esc pause'), b.x + b.w / 2, b.y + 205, 11, { color: '#8A6A3C', max: b.w - 24 });
+    text(ctx, L('전장을 탭·드래그해 조준 (C 정면)', 'Tap or drag the field to aim (C: straight)'), b.x + b.w / 2, b.y + 196, 12, { color: '#6B5236', max: b.w - 24 });
+    text(ctx, L('Space 보급 · B 상점 · A 자동머지 · Esc 일시정지', 'Space supply · B shop · A auto · Esc pause'), b.x + b.w / 2, b.y + 218, 11, { color: '#8A6A3C', max: b.w - 24 });
     return;
   }
   if (modal === 'shop') {

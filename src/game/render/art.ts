@@ -33,13 +33,13 @@ export function sprite(key: string, draw: (ctx: Ctx) => void, size = SPRITE): HT
   return c;
 }
 
-const ellipse = (p: Path2D, x: number, y: number, rx: number, ry: number) => {
+export const ellipse = (p: Path2D, x: number, y: number, rx: number, ry: number) => {
   p.moveTo(x + rx, y);
   p.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
 };
 
 /** Outline-then-fill gives one clean contour around overlapping parts. */
-function sticker(ctx: Ctx, parts: Path2D[], fill: string, rim = true): void {
+export function sticker(ctx: Ctx, parts: Path2D[], fill: string, rim = true): void {
   if (rim) {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 11;
@@ -52,7 +52,7 @@ function sticker(ctx: Ctx, parts: Path2D[], fill: string, rim = true): void {
   for (const p of parts) ctx.fill(p);
 }
 
-function shape(ctx: Ctx, fill: string, build: (p: Path2D) => void, line = 2.6): void {
+export function shape(ctx: Ctx, fill: string, build: (p: Path2D) => void, line = 2.6): void {
   const p = new Path2D();
   build(p);
   ctx.fillStyle = fill;
@@ -64,7 +64,7 @@ function shape(ctx: Ctx, fill: string, build: (p: Path2D) => void, line = 2.6): 
   }
 }
 
-function stroke(ctx: Ctx, color: string, width: number, build: (p: Path2D) => void): void {
+export function stroke(ctx: Ctx, color: string, width: number, build: (p: Path2D) => void): void {
   const p = new Path2D();
   build(p);
   ctx.strokeStyle = color;
@@ -72,7 +72,7 @@ function stroke(ctx: Ctx, color: string, width: number, build: (p: Path2D) => vo
   ctx.stroke(p);
 }
 
-function star(p: Path2D, x: number, y: number, r: number, inner = 0.45, points = 5): void {
+export function star(p: Path2D, x: number, y: number, r: number, inner = 0.45, points = 5): void {
   for (let i = 0; i < points * 2; i++) {
     const a = (i * Math.PI) / points - Math.PI / 2;
     const d = i % 2 ? r * inner : r;
@@ -82,7 +82,7 @@ function star(p: Path2D, x: number, y: number, r: number, inner = 0.45, points =
   p.closePath();
 }
 
-function face(ctx: Ctx, expr: Expr, blink: boolean): void {
+export function face(ctx: Ctx, expr: Expr, blink: boolean): void {
   // muzzle
   shape(ctx, '#FFFBF0', (p) => ellipse(p, 50, 57, 17, 12), 0);
   // blush
@@ -127,125 +127,6 @@ function face(ctx: Ctx, expr: Expr, blink: boolean): void {
     shape(ctx, '#5A2430', (p) => { p.moveTo(42, 59); p.quadraticCurveTo(50, expr === 'fire' ? 70 : 75, 58, 59); p.closePath(); });
     shape(ctx, '#fff', (p) => p.rect(46, 59, 8, 4.5), 1.4);
   }
-}
-
-function headgear(ctx: Ctx, family: Family): void {
-  const c = FAMILY_STYLE[family].accent;
-  if (family === 'acorn') {
-    shape(ctx, c, (p) => { p.moveTo(24, 29); p.bezierCurveTo(24, 3, 76, 3, 76, 29); p.quadraticCurveTo(50, 22, 24, 29); }, 3);
-    stroke(ctx, 'rgba(43,33,24,.45)', 1.4, (p) => { for (let x = 32; x <= 68; x += 9) { p.moveTo(x - 4, 14); p.lineTo(x + 4, 24); p.moveTo(x + 4, 14); p.lineTo(x - 4, 24); } });
-    stroke(ctx, INK, 4, (p) => { p.moveTo(50, 10); p.quadraticCurveTo(52, 3, 59, 3); });
-  } else if (family === 'popcorn') {
-    shape(ctx, '#B8552F', (p) => { p.moveTo(17, 34); p.bezierCurveTo(19, 2, 81, 2, 83, 34); p.quadraticCurveTo(50, 20, 17, 34); }, 3);
-    shape(ctx, '#B8552F', (p) => { ellipse(p, 16, 38, 7, 12); ellipse(p, 84, 38, 7, 12); });
-    for (const x of [39, 61]) {
-      shape(ctx, c, (p) => ellipse(p, x, 22, 10, 9), 2.6);
-      shape(ctx, '#BFE6FF', (p) => ellipse(p, x, 22, 6, 5.5), 1.4);
-      shape(ctx, '#fff', (p) => ellipse(p, x + 2, 20, 2, 2), 0);
-    }
-  } else if (family === 'walnut') {
-    shape(ctx, c, (p) => { p.moveTo(20, 31); p.bezierCurveTo(14, 8, 36, 2, 50, 9); p.bezierCurveTo(64, 2, 86, 8, 80, 31); p.quadraticCurveTo(50, 24, 20, 31); }, 3);
-    stroke(ctx, 'rgba(43,33,24,.55)', 1.8, (p) => { p.moveTo(50, 9); p.quadraticCurveTo(46, 17, 50, 26); p.moveTo(32, 13); p.quadraticCurveTo(39, 18, 31, 25); p.moveTo(68, 13); p.quadraticCurveTo(61, 18, 69, 25); });
-  } else if (family === 'chestnut') {
-    shape(ctx, '#7A3B22', (p) => { for (let i = 0; i < 7; i++) { const x = 25 + i * 8; p.moveTo(x - 4, 20); p.lineTo(x + 1, 3 + Math.abs(3 - i) * 2); p.lineTo(x + 5, 20); p.closePath(); } }, 2);
-    shape(ctx, c, (p) => { p.moveTo(20, 30); p.bezierCurveTo(22, 6, 78, 4, 84, 24); p.quadraticCurveTo(52, 20, 20, 30); }, 3);
-    shape(ctx, YELLOW, (p) => star(p, 36, 18, 6));
-  } else {
-    for (let i = 0; i < 9; i++) {
-      const a = Math.PI + (i * Math.PI) / 8;
-      shape(ctx, YELLOW, (p) => p.ellipse(50 + Math.cos(a) * 30, 27 + Math.sin(a) * 19, 9, 4.6, a, 0, Math.PI * 2), 2);
-    }
-    shape(ctx, '#7A4E2D', (p) => ellipse(p, 50, 13, 9, 7));
-    stroke(ctx, c, 4.5, (p) => { p.moveTo(22, 31); p.quadraticCurveTo(50, 19, 78, 31); });
-  }
-}
-
-export function drawHamster(ctx: Ctx, family: Family, expr: Expr, earFlop: number, blink: boolean): void {
-  const s = FAMILY_STYLE[family];
-  const parts: Path2D[] = [];
-  const add = (fn: (p: Path2D) => void) => { const p = new Path2D(); fn(p); parts.push(p); };
-  add((p) => p.ellipse(22, 22 + earFlop * 2, 12, 12 - earFlop, -0.5 - earFlop * 0.18, 0, Math.PI * 2));
-  add((p) => p.ellipse(78, 22 + earFlop * 2, 12, 12 - earFlop, 0.5 + earFlop * 0.18, 0, Math.PI * 2));
-  add((p) => ellipse(p, 50, 73, 28, 21));
-  add((p) => ellipse(p, 50, 44, 32, 27));
-  add((p) => ellipse(p, 26, 55, 18, 15));
-  add((p) => ellipse(p, 74, 55, 18, 15));
-  sticker(ctx, parts, s.fur);
-
-  const clip = new Path2D();
-  for (const p of parts) clip.addPath(p);
-  ctx.save();
-  ctx.clip(clip);
-  shape(ctx, s.shade, (p) => { p.moveTo(92, 30); p.bezierCurveTo(96, 75, 70, 98, 12, 92); p.lineTo(100, 100); p.closePath(); }, 0);
-  shape(ctx, s.light, (p) => { p.ellipse(33, 31, 14, 8, -0.6, 0, Math.PI * 2); }, 0);
-  shape(ctx, '#FFF8E8', (p) => ellipse(p, 50, 78, 17, 14), 0);
-  stroke(ctx, s.shade, 2, (p) => { p.moveTo(45, 27); p.lineTo(47, 34); p.moveTo(50, 25); p.lineTo(50, 33); p.moveTo(55, 27); p.lineTo(53, 34); });
-  ctx.restore();
-  shape(ctx, '#FF9FB0', (p) => { ellipse(p, 20, 21 + earFlop * 2, 5, 5.5); ellipse(p, 80, 21 + earFlop * 2, 5, 5.5); }, 0);
-
-  face(ctx, expr, blink);
-  headgear(ctx, family);
-
-  // scarf and paws
-  shape(ctx, s.accent, (p) => { p.moveTo(28, 68); p.quadraticCurveTo(50, 80, 72, 68); p.lineTo(70, 75); p.quadraticCurveTo(50, 87, 30, 75); p.closePath(); });
-  for (const x of [33, 67]) {
-    shape(ctx, s.light, (p) => ellipse(p, x, 82, 8, 7), 2.8);
-    stroke(ctx, INK, 1.4, (p) => { p.moveTo(x - 2.5, 84); p.lineTo(x - 2.5, 88); p.moveTo(x + 2.5, 84); p.lineTo(x + 2.5, 88); });
-  }
-  shape(ctx, s.fur, (p) => { ellipse(p, 36, 93, 9, 5); ellipse(p, 64, 93, 9, 5); }, 2.8);
-}
-
-export function hamsterSprite(family: Family, expr: Expr, earFlop = 0, blink = false): HTMLCanvasElement {
-  return sprite(`h|${family}|${expr}|${earFlop}|${blink}`, (ctx) => {
-    ctx.translate(50, 50); ctx.scale(0.9, 0.9); ctx.translate(-50, -50);
-    drawHamster(ctx, family, expr, earFlop, blink);
-  });
-}
-
-/** Weapon pointing up, grip at the bottom centre. `stage` 0..5 grows with tier inside a family. */
-export function weaponSprite(family: Family, stage: number): HTMLCanvasElement {
-  return sprite(`w|${family}|${stage}`, (ctx) => {
-    const w = 1 + stage * 0.07;
-    const top = 34 - stage * 4;
-    const barrel = (x: number, width: number, color: string, shine: string) => {
-      shape(ctx, color, (p) => p.roundRect(x - width / 2, top, width, 78 - top, 5), 4);
-      shape(ctx, shine, (p) => p.rect(x - width / 2 + 3, top + 4, width * 0.2, 66 - top), 0);
-    };
-    if (family === 'acorn') {
-      barrel(50, 17 * w, '#C98A45', '#F0BE7C');
-      shape(ctx, '#E8B45E', (p) => { p.moveTo(40, top); p.quadraticCurveTo(50, top - 26, 60, top); p.closePath(); }, 4);
-      shape(ctx, '#8A5426', (p) => p.roundRect(38, top - 2, 24, 8, 4), 3);
-    } else if (family === 'popcorn') {
-      for (const x of [33, 67]) {
-        barrel(x, 16 * w, '#FFF8E8', '#fff');
-        stroke(ctx, '#FF5A4E', 4, (p) => { p.moveTo(x + 2, top + 10); p.lineTo(x + 2, 74); });
-        shape(ctx, '#FFE9A8', (p) => { ellipse(p, x - 6, top, 7, 7); ellipse(p, x + 6, top + 1, 7, 7); ellipse(p, x, top - 6, 8, 8); }, 2.4);
-      }
-    } else if (family === 'walnut') {
-      for (const x of [38, 62, 50]) barrel(x, 11 * w, '#8D97A8', '#D5DCE8');
-      shape(ctx, '#9B6A44', (p) => ellipse(p, 50, 64, 22 * w, 15), 4);
-      stroke(ctx, INK, 2, (p) => { p.moveTo(50, 50); p.quadraticCurveTo(44, 64, 50, 78); });
-      shape(ctx, '#5B5E73', (p) => p.roundRect(31, top + 8, 38, 7, 3), 3);
-    } else if (family === 'chestnut') {
-      barrel(50, 30 * w, '#8E3B2B', '#C46652');
-      for (let i = 0; i < 5; i++) {
-        const y = top + 10 + i * 9;
-        shape(ctx, '#C4493C', (p) => { p.moveTo(36, y); p.lineTo(24, y + 3); p.lineTo(36, y + 7); p.closePath(); p.moveTo(64, y); p.lineTo(76, y + 3); p.lineTo(64, y + 7); p.closePath(); }, 2.4);
-      }
-      shape(ctx, '#3A2218', (p) => ellipse(p, 50, top + 2, 18 * w, 7), 4);
-    } else {
-      barrel(50, 22 * w, '#2FA6A0', '#8FE6E0');
-      for (let i = 0; i < 6 + stage; i++) {
-        const a = (i * Math.PI * 2) / (6 + stage);
-        shape(ctx, YELLOW, (p) => p.ellipse(50 + Math.cos(a) * 19, top + Math.sin(a) * 19, 10, 5, a, 0, Math.PI * 2), 2.4);
-      }
-      shape(ctx, '#7A4E2D', (p) => ellipse(p, 50, top, 14, 14), 3.4);
-      shape(ctx, '#FF7BE5', (p) => ellipse(p, 50, top, 7, 7), 0);
-      shape(ctx, '#fff', (p) => ellipse(p, 52, top - 2, 3, 3), 0);
-    }
-    if (stage >= 2) shape(ctx, YELLOW, (p) => p.roundRect(37, 56, 26, 6, 3), 2.4);
-    if (stage >= 4) shape(ctx, '#fff', (p) => star(p, 50, 71, 7), 2.4);
-  });
 }
 
 const ROCK: Record<EnemyKind, [string, string, string]> = {

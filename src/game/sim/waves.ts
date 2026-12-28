@@ -1,5 +1,5 @@
 import {
-  biomeOf, COUNTDOWN_S, enemyCount, EnemyKind, GRID_COLS, isBossWave, isMiniWave, sec, spawnInterval, waveBonus,
+  biomeOf, COUNTDOWN_S, enemyCount, EnemyKind, isBossWave, isMiniWave, sec, spawnInterval, waveBonus,
 } from './balance';
 import { isBig, spawnEnemy } from './enemies';
 import type { SimEvent } from './events';
@@ -30,14 +30,6 @@ export function buildWave(s: GameState): EnemyKind[] {
   return list;
 }
 
-function pickLane(s: GameState): number {
-  const armed: number[] = [];
-  for (let c = 0; c < GRID_COLS; c++) if (s.board.some((t, i) => t && i % GRID_COLS === c)) armed.push(c);
-  // the first two waves only come down lanes that have a gun
-  if (s.wave <= 2 && armed.length > 0) return armed[Math.floor(nextRandom(s) * armed.length)];
-  return Math.floor(nextRandom(s) * GRID_COLS);
-}
-
 export function startWave(s: GameState, out: SimEvent[]): void {
   s.phase = 'fight';
   s.toSpawn = buildWave(s);
@@ -53,7 +45,7 @@ export function updateWave(s: GameState, out: SimEvent[]): void {
   if (s.toSpawn.length > 0 && --s.spawnWait <= 0) {
     const kind = s.toSpawn[0];
     // geodes enter already half on screen so the boss fight reads at once
-    if (spawnEnemy(s, kind, pickLane(s), isBig(kind) ? 30 : -20)) {
+    if (spawnEnemy(s, kind, undefined, isBig(kind) ? 30 : -20)) {
       s.toSpawn.shift();
       s.spawnWait = sec(spawnInterval(s.wave));
       if (isBig(kind)) out.push({ type: 'bossSpawn', kind });

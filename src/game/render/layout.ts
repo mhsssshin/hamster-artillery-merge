@@ -16,6 +16,7 @@ export interface Layout {
   hint: Rect | null;
   face: Rect;
   bomb: Rect;
+  aimReset: Rect;
   bossBar: Rect;
 }
 
@@ -31,11 +32,18 @@ function buttons(x: number, y: number, w: number, h: number): Rect[] {
   return Array.from({ length: 4 }, (_, i) => rect(x + i * (bw + 6), y, bw, h));
 }
 
+function column(x: number, y: number, w: number, h: number): Rect[] {
+  const bh = (h - 18) / 4;
+  return Array.from({ length: 4 }, (_, i) => rect(x, y + i * (bh + 6), w, bh));
+}
+
 function overlays(field: Rect, faceSize: number) {
   const face = rect(field.x + 8, field.y + 8, faceSize, faceSize);
   const bomb = rect(field.x + field.w - 56, field.y + 8, 48, 48);
+  // "straight ahead" button, shown once the player has aimed
+  const aimReset = rect(bomb.x, bomb.y + bomb.h + 20, 48, 48);
   const bossBar = rect(face.x + face.w + 8, field.y + 12, Math.max(0, bomb.x - face.x - face.w - 16), 16);
-  return { face, bomb, bossBar };
+  return { face, bomb, aimReset, bossBar };
 }
 
 export function computeLayout(width: number, height: number): Layout {
@@ -45,7 +53,7 @@ export function computeLayout(width: number, height: number): Layout {
     const frame = rect((width - fw) / 2, (height - fh) / 2, fw, fh);
     const { x, y } = frame;
     const panel = 384;
-    const cell = Math.min(84, Math.floor((fh - 280) / 3));
+    const cell = Math.min(88, Math.floor((fh - 250) / 4) - 8);
     const gw = cell * 4 + 24;
     const px = x + fw - panel + (panel - gw) / 2;
     const field = rect(x + 8, y + 60, fw - panel - 16, fh - 68);
@@ -58,26 +66,27 @@ export function computeLayout(width: number, height: number): Layout {
   }
   if (width > height) {
     const frame = rect(0, 0, width, height);
-    const cell = Math.floor(Math.max(44, Math.min(80, (height - 160) / 3, (width * 0.42 - 34) / 4)));
-    const gw = cell * 4 + 18;
+    // the 4×4 grid takes the full height on the right; the buttons stand in a column beside it
+    const cell = Math.floor(Math.max(44, Math.min(84, (height - 60 - 6 - 12) / 4, (width * 0.46 - 12) / 4)));
+    const gw = cell * 4 + 12;
     const px = width - gw - 8;
-    const field = rect(8, 56, px - 16, height - 62);
-    const cells = grid(px, 88, cell, 6);
+    const bx = px - 66;
+    const field = rect(8, 56, bx - 14, height - 62);
     return {
       mode: 'landscape', frame, pause: rect(8, 4, 48, 48), title: rect(62, 4, 176, 48),
-      shield: rect(246, 20, Math.max(80, width - 246 - 64), 16), mute: rect(width - 56, 4, 48, 48),
-      field, strip: rect(px, 56, gw, 26), cells,
-      controls: buttons(px, height - 58, gw, 52), hint: null, ...overlays(field, 48),
+      shield: rect(246, 8, Math.max(80, width - 246 - 64), 16), mute: rect(width - 56, 4, 48, 48),
+      field, strip: rect(246, 29, Math.max(80, width - 246 - 64), 23), cells: grid(px, 60, cell, 4),
+      controls: column(bx, 60, 60, height - 66), hint: null, ...overlays(field, 48),
     };
   }
   const fw = Math.min(width, 540);
   const frame = rect((width - fw) / 2, 0, fw, height);
   const x = frame.x;
-  const cell = Math.floor(Math.max(44, Math.min(86, (fw - 16 - 24) / 4, (height * 0.36 - 16) / 3)));
+  const cell = Math.floor(Math.max(44, Math.min(86, (fw - 16 - 24) / 4, (height * 0.39 - 24) / 4)));
   const gw = cell * 4 + 24;
   const gx = x + (fw - gw) / 2;
   const controlsY = height - 66;
-  const gridY = controlsY - 8 - (cell * 3 + 16);
+  const gridY = controlsY - 8 - (cell * 4 + 24);
   const strip = rect(x + 8, gridY - 38, fw - 16, 32);
   const field = rect(x + 6, 78, fw - 12, strip.y - 84);
   return {

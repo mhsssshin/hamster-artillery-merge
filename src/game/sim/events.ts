@@ -1,8 +1,8 @@
 import type { EnemyKind, Family } from './balance';
 
 export type SimEvent =
-  | { type: 'fire'; lane: number; slot: number; family: Family }
-  | { type: 'beam'; lane: number; x: number }
+  | { type: 'fire'; col: number; slot: number; family: Family }
+  | { type: 'beam'; x0: number; y0: number; x1: number; y1: number }
   | { type: 'hit'; x: number; y: number; dmg: number; family: Family; weak: boolean }
   | { type: 'explode'; x: number; y: number }
   | { type: 'kill'; x: number; y: number; kind: EnemyKind; seeds: number }

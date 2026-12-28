@@ -94,13 +94,15 @@ function build(biome: number, w: number, h: number, scale: number): Layers {
   ground.addColorStop(0, t.ground[0]); ground.addColorStop(1, t.ground[1]);
   b.fillStyle = ground;
   b.fillRect(0, horizon, w, h - horizon);
-  for (let lane = 0; lane < 4; lane++) {
-    const top = w * 0.5 + (lane - 1.5) * w * 0.16;
-    const bottom = w * (lane + 0.5) / 4;
-    b.globalAlpha = 0.75;
-    blob(b, t.path, 0, () => { b.moveTo(top - w * 0.045, horizon); b.lineTo(top + w * 0.045, horizon); b.lineTo(bottom + w * 0.1, h); b.lineTo(bottom - w * 0.1, h); b.closePath(); });
-    b.globalAlpha = 1;
+  // one open trampled field: rocks come from anywhere, so there are no lanes
+  b.globalAlpha = 0.75;
+  blob(b, t.path, 0, () => { b.moveTo(w * 0.22, horizon); b.lineTo(w * 0.78, horizon); b.lineTo(w * 1.06, h); b.lineTo(-w * 0.06, h); b.closePath(); });
+  b.globalAlpha = 0.35;
+  for (let i = 0; i < 9; i++) {
+    const y = horizon + (h - horizon) * (0.12 + ((i * 0.37) % 0.8));
+    blob(b, t.ground[1], 0, () => b.ellipse(w * (0.12 + ((i * 0.23) % 0.76)), y, w * 0.09, h * 0.018, 0, 0, Math.PI * 2));
   }
+  b.globalAlpha = 1;
   for (let i = 0; i < 45; i++) {
     const x = (i * 89.7) % w;
     const y = horizon + 8 + ((i * 47.3) % (h - horizon - 16));

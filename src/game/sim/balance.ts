@@ -5,7 +5,7 @@ export const TPS = 60;
 export const sec = (s: number) => Math.round(s * TPS);
 
 export const GRID_COLS = 4;
-export const GRID_ROWS = 3;
+export const GRID_ROWS = 4;
 export const SLOTS = GRID_COLS * GRID_ROWS;
 export const BELT_SIZE = 3;
 export const MAX_TIER = 30;
@@ -52,6 +52,20 @@ export const CHESTNUT_SPLASH = 0.5;
 export const CHESTNUT_ARMOR_BONUS = 1.3;
 export const WALNUT_SLOW = 0.2;
 export const WALNUT_SLOW_S = 1.5;
+/** Sim units a walnut round shoves a boulder back, at most once per cooldown. */
+export const WALNUT_KNOCK = 6;
+export const WALNUT_KNOCK_COOLDOWN_S = 0.4;
+
+/** Free-aim ballistics. Guns stand at their column, MUZZLE_Y, and never lock on. */
+export const MUZZLE_Y = FIELD_H - 12;
+export const AIM_MIN_Y = 20;
+export const AIM_MAX_Y = 320;
+export const BULLET_RADIUS = 7;
+export const POPCORN_SPREAD = 0.23; // radians between neighbouring pellets
+export const POPCORN_PELLET = 0.45; // damage share of each of the three pellets
+export const BEAM_HALF_WIDTH = 12;
+/** Where mortar shells land while the player has not aimed: straight ahead, cycling depths. */
+export const LOB_DEPTHS = [250, 190, 290, 130] as const;
 
 export type EnemyKind = 'roller' | 'pebble' | 'splitter' | 'iron' | 'crimson' | 'frost' | 'star' | 'mini' | 'boss';
 export interface EnemyDef { hp: number; speed: number; damage: number; radius: number; drop: number }

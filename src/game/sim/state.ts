@@ -5,14 +5,15 @@ import {
 export interface Token { tier: number; cool: number }
 
 export interface Enemy {
-  active: boolean; id: number; kind: EnemyKind; lane: number; x: number; y: number;
+  active: boolean; id: number; kind: EnemyKind; x: number; y: number;
+  // free movement: drifting centre line, zigzag around it and a personal pace
+  baseX: number; vx: number; sway: number; swayRate: number; swayPhase: number; pace: number; age: number; knockAt: number;
   hp: number; maxHp: number; slowUntil: number; lastHit: number; enraged: boolean;
   phase: number; nextSummon: number;
 }
 
 export interface Shot {
-  active: boolean; family: Family; lane: number; x: number; y: number; dmg: number;
-  target: number; // enemy id
+  active: boolean; family: Family; x: number; y: number; vx: number; vy: number; dmg: number;
   // chestnut lob
   sx: number; sy: number; tx: number; ty: number; t: number; dur: number;
 }
@@ -41,7 +42,10 @@ export interface GameState {
   enemies: Enemy[];
   shots: Shot[];
   nextEnemyId: number;
-  board: (Token | null)[]; // index = row * 4 + col; lane = col
+  /** Point every gun fires towards; null = straight ahead. */
+  aim: { x: number; y: number } | null;
+  volley: number; // counts mortar shells, to cycle their landing depth
+  board: (Token | null)[]; // index = row * 4 + col; the gun stands in column col
   belt: Token[];
   seeds: number;
   shield: number;
@@ -56,7 +60,7 @@ export interface GameState {
 }
 
 export const ENEMY_POOL = 64;
-export const SHOT_POOL = 160;
+export const SHOT_POOL = 320;
 
 export function createMeta(): Meta {
   const tech = {} as Record<TechId, number>;
@@ -69,10 +73,10 @@ export function maxShieldFor(meta: Meta, cleared: number): number {
 }
 
 export function blankEnemy(): Enemy {
-  return { active: false, id: 0, kind: 'roller', lane: 0, x: 0, y: 0, hp: 0, maxHp: 1, slowUntil: 0, lastHit: 0, enraged: false, phase: 0, nextSummon: 0 };
+  return { active: false, id: 0, kind: 'roller', x: 0, y: 0, baseX: 0, vx: 0, sway: 0, swayRate: 0, swayPhase: 0, pace: 1, age: 0, knockAt: 0,hp: 0, maxHp: 1, slowUntil: 0, lastHit: 0, enraged: false, phase: 0, nextSummon: 0 };
 }
 function blankShot(): Shot {
-  return { active: false, family: 'acorn', lane: 0, x: 0, y: 0, dmg: 0, target: 0, sx: 0, sy: 0, tx: 0, ty: 0, t: 0, dur: 1 };
+  return { active: false, family: 'acorn', x: 0, y: 0, vx: 0, vy: 0, dmg: 0,sx: 0, sy: 0, tx: 0, ty: 0, t: 0, dur: 1 };
 }
 
 export function createRun(meta: Meta, seed: number): GameState {
@@ -86,7 +90,7 @@ export function createRun(meta: Meta, seed: number): GameState {
     phase: 'countdown', phaseTicks: 1, toSpawn: [], spawnWait: 0,
     enemies: Array.from({ length: ENEMY_POOL }, blankEnemy),
     shots: Array.from({ length: SHOT_POOL }, blankShot),
-    nextEnemyId: 1, board, belt: [],
+    nextEnemyId: 1, aim: null, volley: 0, board, belt: [],
     seeds: 20 + 40 * meta.tech.fieldKit,
     shield, maxShield: shield,
     supplyWait: sec(FIRST_SUPPLY_S), tapReadyAt: 0, invulnUntil: 0, adShieldReadyAt: 0,
@@ -97,7 +101,7 @@ export function createRun(meta: Meta, seed: number): GameState {
 /** FNV-1a over everything that affects the outcome; used by determinism tests. */
 export function hashState(s: GameState): string {
   const data = JSON.stringify([
-    s.rng, s.tick, s.wave, s.cleared, s.seeds, s.shield, s.phase, s.belt, s.board,
+    s.rng, s.tick, s.aim, s.volley, s.wave, s.cleared, s.seeds, s.shield, s.phase, s.belt, s.board,
     s.enemies.filter((e) => e.active), s.shots.filter((p) => p.active), s.meta,
   ]);
   let h = 0x811c9dc5;

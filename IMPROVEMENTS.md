@@ -9,7 +9,7 @@
 - **모든 밸런스·KPI 수치는 설계 목표**다. 구현 중 `src/game/sim/balance.ts`에서 튜닝하면 `docs/PRD.md`·`docs/ECONOMY_AND_ADS.md`의 표도 함께 갱신한다.
 - **제출 규칙(MH):** 새 게임은 프리뷰 URL·커버 3종·프리뷰 영상 2편을 보내 사전 컨펌을 받은 뒤에만 제출한다. 이 저장소는 기획 단계이며 `Haulerang`(2027-01-10 1슬롯) 뒤 대기열 후보다.
 
-**상태 요약 (2026-12-28):** Phase 1 플레이 가능 MVP 구현. 아트는 절차적 Canvas(계열별 햄스터 5종)이며 `[P1-A]` 게이트는 A3 외 미통과 — **스토어 제출 불가 상태**.
+**상태 요약 (2026-12-28):** Phase 1 플레이 가능 MVP + 플레이어 피드백 2건(4×4 16칸·형태 다양화, 불특정 스폰·논타겟팅) 반영. 아트는 절차적 Canvas(계열별 햄스터 5종)이며 `[P1-A]` 게이트는 A3 외 미통과 — **스토어 제출 불가 상태**.
 **목표 기준:** Full Launch **17/20**(2027-01-04부터) — 평균 플레이타임·D1·1분+ 전환·CTR.
 
 ---
@@ -57,9 +57,9 @@
 - [ ] **[P0] P0-1. 저장소 스캐폴딩** — TypeScript 5 + Vite 5(`base: './'`) + Canvas 2D, 런타임 의존성 0. `index.html`·`src/main.ts`·`src/config.ts`(`GAME_ID='hamster-artillery'`, `SAVE_KEY='hamster_artillery_save_v1'`, 테스트 훅 `window.__ha`)·`package.json` 스크립트(`dev/build/preview/build:single/test/test:e2e/balance/budget`). (ARCHITECTURE §2–§3)
   - 🟡 부분 구현(2026-12-28): 스캐폴딩·dev/build/preview/test/typecheck/test:e2e 완료. 남음: build:single, balance, budget 스크립트.
 - [ ] **[P0] P0-2. `sim` 코어 + `balance.ts` 단일 상수** — `GameState`·60Hz 고정 틱 `stepRun`·시드 PRNG(mulberry32)·이벤트 큐. `balance.ts`에 `docs/ECONOMY_AND_ADS.md` 부록 A 상수 전부(무기 공식·토큰/머지 비용·적 HP·환생·오프라인·광고 규칙 값은 메타 레이어 상수로 분리). DOM/Canvas/Date 금지. (ARCHITECTURE §4, ECONOMY §4–§7, 부록 A)
-  - 🟡 부분 구현(2026-12-28): sim 코어·60Hz·mulberry32·balance.ts 완료. 남음: 4×4 확장 상수, 광고 규칙 값은 platform/adRules.ts에 인라인.
+  - 🟡 부분 구현(2026-12-28): sim 코어·60Hz·mulberry32·balance.ts(4×4 상수 포함) 완료. 남음: 광고 규칙 값은 platform/adRules.ts에 인라인.
 - [ ] **[P0] P0-3. 단위 테스트 + 밸런스 봇** — `tests/sim/*`(머지·경제·환생 공식 예시 값 12/20/30/41/53·웨이브·분열·장갑·보스 3페이즈·스쿼드·퀘스트·결정론 해시). `scripts/balance.ts`: 봇 3종 × 50시드 → 첫 재입대 8~12분·웨이브 20 ~5:00·첫 보스 2:00~2:50·불가능 웨이브 0. (ARCHITECTURE §11, ECONOMY §13–§14)
-  - 🟡 부분 구현(2026-12-28): 단위 테스트 41개·간단한 진행 봇(5시드) 완료. 남음: 봇 3종×50시드 밸런스 게이트. 현재 봇 실측은 W5 약 57초·W20 약 4분 40초로, W5 2:00~2:50 및 재입대 8~12분 목표보다 빠름.
+  - 🟡 부분 구현(2026-12-28): 단위 테스트 54개·진행 봇 2종(조준/방치, 각 5시드) 완료. 남음: 봇 3종×50시드 밸런스 게이트. 현재 봇 실측은 W5 약 57초·W20 조준 약 4분 40초 / 방치 약 5분으로, W5 2:00~2:50 및 재입대 8~12분 목표보다 빠름.
 - [ ] **[P0] P0-4. 부팅·레이아웃 3모드·e2e 하네스** — `Layout.ts`(portrait 390×844 / landscape 844×390 / desktop 1280×720, 세이프 에어리어), `Renderer` 레이어 골격, Playwright 3해상도 설정 + `npm run budget`. (ARCHITECTURE §5, §10–§11)
   - 🟡 부분 구현(2026-12-28): 3레이아웃과 5해상도 겹침·잘림 검사(e2e/smoke.mjs) 완료. 남음: Playwright Test 설정, npm run budget, 세이프 에어리어(노치) 대응.
 
@@ -67,9 +67,9 @@
 
 ## `[P1]` 출시 필수 — 코어 게임 (17점 직결)
 
-- [ ] **[P1] P1-1. 머지 그리드·드래그 머지·상점** — 4×3(→4×4 확장)·4레인 정렬, 같은 티어 2개 드래그 머지(비용 `mergeCost`), 다른 티어 교환(swap), 합성 가능 칸 노란 링·`MERGE!` 미리보기, 자동 보급(5초)·수동 보급 탭(2.5초)·대기 벨트 3칸·상점(T1~T5, `tokenCost`). 머지 팝·티어업 연출·진동. (PRD §3.1–3.2, ECONOMY §4)
-  - 🟡 부분 구현(2026-12-28): 4×3 드래그·탭-탭 머지/swap/보급/벨트/상점 완료. 남음: 4×4 확장.
-- [x] **[P1] P1-2. 무기 T1–T30 자동 사격** — 5계열×6티어 정의·이름(`PRD §3.3.2`), `weaponDamage`/`rate` 공식, 4레인 타게팅(벙커에 가장 가까운 적), Walnut 넉백 −20%, Chestnut 곡사 AoE 88px·장갑 +30%, Sunflower 관통·코어 +25%, 탄 풀 160. (PRD §3.3, ARCHITECTURE §4.3)
+- [x] **[P1] P1-1. 머지 그리드·드래그 머지·상점** — 4×4 16칸 기본, 같은 티어 2개 드래그 머지(비용 `mergeCost`), 다른 티어 교환(swap), 합성 가능 칸 노란 링·`MERGE!` 미리보기, 자동 보급(5초)·수동 보급 탭(2.5초)·대기 벨트 3칸·상점(T1~T5, `tokenCost`). 머지 팝·티어업 연출·진동. (PRD §3.1–3.2, ECONOMY §4)
+  - ✅ 2026-12-28 · 4×4 16칸 기본 전환(12칸 세이브는 칸 위치 유지 + 빈 4칸으로 마이그레이션), 드래그·탭-탭 머지/swap/보급/벨트/상점. tests/sim/merge.test.ts, save.test.ts, e2e/smoke.mjs.
+- [x] **[P1] P1-2. 무기 T1–T30 자동 사격** — 5계열×6티어 정의·이름(`PRD §3.3.2`), `weaponDamage`/`rate` 공식, 논타겟팅 조준(직선·부채꼴·연사·곡사·관통 빔), Walnut 감속 −20%+넉백, Chestnut 곡사 AoE 88px·장갑 +30%, Sunflower 관통·코어 +25%, 탄 풀 160. (PRD §3.3, ARCHITECTURE §4.3)
   - ✅ 2026-12-28 · tests/sim/weapons.test.ts, economy.test.ts.
 - [x] **[P1] P1-3. 적 7종 + 보스 + 웨이브/바이옴 5×10 + Night Patrol** — Roller/Pebble/Splitter/Iron Acorn/Crimson Roller/Frost Boulder/Star Crystal, 미니보스(W5·15·…)·바이옴 보스(W10·20·…) 3페이즈, HP `×1.13^(wave-1)`, 적 수·스폰 간격·속도 공식, 5바이옴(§5.1) 전환, W51+ 무한 순환. (PRD §3.4, §5, ECONOMY §5)
   - ✅ 2026-12-28 · tests/sim/waves.test.ts. 보스 소환 조각은 자갈/홍암만 사용(서리 조각 없음).
@@ -127,5 +127,9 @@
 ---
 
 ## ✅ 반영 완료 (Done)
+
+플레이어 피드백 2건 (2026-12-28):
+- [x] **4×4 16칸 + 캐릭터 형태 다양화** — 계열별 귀(둥근/긴/뾰족/늘어진)·장비(철모+고글, 베레모+깃털, 바이저+견갑, 광부헬멧+배낭, 후드+망토), 티어 3랭크×홀짝 소품, 무기 실루엣 3단(예: 새총→소총→저격총), 반동 귀 플롭·웨이브 클리어 점프. 남음: 일러스트급 아트는 `[P1-A]` A1 그대로.
+- [x] **불특정 스폰 + 논타겟팅 사격** — 연속 x 스폰·사선/지그재그/속도 변주·보스 좌우 흔들림, 락온 제거, 탭/드래그 조준 + 방치 시 정면 연사.
 
 Phase 1 MVP (2026-12-28): 위 `[x]` 항목 A3 · P1-2 · P1-3 · P1-4 · P1-9.

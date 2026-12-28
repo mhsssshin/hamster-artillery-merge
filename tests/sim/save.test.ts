@@ -39,6 +39,22 @@ describe('save', () => {
     expect(save.run.wave).toBe(1);
     expect(save.run.board.slice(0, 2)).toEqual([30, 0]);
   });
+  it('grows a 12-slot save to 16 slots, keeping every weapon in place', () => {
+    const old = [1, 0, 7, 3, 0, 13, 0, 2, 19, 0, 25, 30];
+    const store = memory();
+    store.map.set(SAVE_KEY, JSON.stringify({
+      v: 1, meta: { goldenSeeds: 4, tech: {} }, run: { seed: 9, wave: 12, cleared: 11, seeds: 77, board: old, belt: [2] }, ...extra,
+    }));
+    const save = loadSave(store)!;
+    expect(save.run.board).toEqual([...old, 0, 0, 0, 0]);
+    const s = restore(save);
+    expect(s.board).toHaveLength(16);
+    expect(s.board.slice(12)).toEqual([null, null, null, null]);
+    expect(s.board.map((t) => t?.tier ?? 0).slice(0, 12)).toEqual(old);
+    expect(s).toMatchObject({ wave: 12, seeds: 77, aim: null });
+    writeSave(store, serialize(s, extra));
+    expect(loadSave(store)!.run.board).toHaveLength(16);
+  });
   it('rejects saves from a newer version and non-objects', () => {
     expect(migrate({ v: 99 })).toBeNull();
     expect(migrate(null)).toBeNull();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { biomeOf, enemyCount, enemyHp, isBossWave, isMiniWave, spawnInterval } from '../../src/game/sim/balance';
-import { damageEnemy, damageMultiplier, moveEnemies, spawnEnemy, targetFor } from '../../src/game/sim/enemies';
+import { damageEnemy, damageMultiplier, moveEnemies, spawnEnemy, xRange } from '../../src/game/sim/enemies';
 import type { SimEvent } from '../../src/game/sim/events';
 import { stepRun } from '../../src/game/sim/tick';
 import { buildWave, kindPool } from '../../src/game/sim/waves';
@@ -24,6 +24,39 @@ describe('waves', () => {
     expect(enemyHp('boss', 10)).toBe(2400);
     expect([1, 11, 21, 31, 41, 51].map(biomeOf)).toEqual([0, 1, 2, 3, 4, 0]);
   });
+  it('spawns at unpredictable continuous x inside the field', () => {
+    for (const kind of ['pebble', 'roller', 'boss'] as const) {
+      const s = newRun(7);
+      s.wave = 10;
+      const [lo, hi] = xRange(kind);
+      const xs = Array.from({ length: 60 }, () => spawnEnemy(s, kind)!.x);
+      expect(xs.every((x) => x >= lo && x <= hi)).toBe(true);
+      expect(new Set(xs.map((x) => x.toFixed(2))).size).toBe(60); // not a handful of lanes
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan((hi - lo) * 0.8);
+    }
+  });
+  it('keeps the first two waves near the starting guns', () => {
+    const s = newRun(3);
+    const xs = Array.from({ length: 40 }, () => spawnEnemy(s, 'roller')!.x);
+    expect(xs.every((x) => x >= 90 && x <= 270)).toBe(true);
+  });
+  it('zigzags and drifts on the way down without leaving the field', () => {
+    const s = newRun(11);
+    s.wave = 5;
+    const rocks = Array.from({ length: 20 }, () => spawnEnemy(s, 'roller')!);
+    const start = rocks.map((e) => e.x);
+    const [lo, hi] = xRange('roller');
+    let widest = 0;
+    for (let i = 0; i < 600; i++) {
+      moveEnemies(s, []);
+      rocks.forEach((e, n) => {
+        widest = Math.max(widest, Math.abs(e.x - start[n]));
+        expect(e.x >= lo && e.x <= hi).toBe(true);
+      });
+    }
+    expect(widest).toBeGreaterThan(20);
+    expect(new Set(rocks.map((e) => e.y.toFixed(1))).size).toBeGreaterThan(10); // different paces
+  });
   it('introduces all seven kinds in order', () => {
     expect(kindPool(1)).toEqual(['roller']);
     expect(kindPool(3)).toContain('splitter');
@@ -35,14 +68,14 @@ describe('waves', () => {
 describe('enemies', () => {
   it('splits moss and star boulders into pebbles', () => {
     const s = newRun();
-    damageEnemy(s, spawnEnemy(s, 'splitter', 0, 100)!, 1e9, 'acorn', []);
+    damageEnemy(s, spawnEnemy(s, 'splitter', 60, 100)!, 1e9, 'acorn', []);
     expect(s.enemies.filter((e) => e.active && e.kind === 'pebble')).toHaveLength(2);
-    damageEnemy(s, spawnEnemy(s, 'star', 1, 100)!, 1e9, 'acorn', []);
+    damageEnemy(s, spawnEnemy(s, 'star', 200, 100)!, 1e9, 'acorn', []);
     expect(s.enemies.filter((e) => e.active && e.kind === 'pebble')).toHaveLength(5);
   });
   it('applies armor to iron acorns', () => {
     const s = newRun();
-    const e = spawnEnemy(s, 'iron', 0, 100)!;
+    const e = spawnEnemy(s, 'iron', 45, 100)!;
     expect(damageMultiplier(e, 'acorn')).toBe(0.5);
     expect(damageMultiplier(e, 'chestnut')).toBe(1.3);
     expect(damageMultiplier(e, 'walnut')).toBe(1);
@@ -50,7 +83,7 @@ describe('enemies', () => {
   it('moves a boss through shell, core and shatter', () => {
     const s = newRun();
     s.wave = 10;
-    const boss = spawnEnemy(s, 'boss', 0, 100)!;
+    const boss = spawnEnemy(s, 'boss', 180, 100)!;
     const out: SimEvent[] = [];
     damageEnemy(s, boss, boss.maxHp * 0.45, 'walnut', out);
     expect(boss.phase).toBe(1);
@@ -60,16 +93,21 @@ describe('enemies', () => {
     expect(boss.active).toBe(false);
     expect(s.bossKills).toBe(1);
   });
-  it('lets every lane shoot a boss, and bounces it off the wall', () => {
+  it('bounces a boss off the wall and sends it down from somewhere else', () => {
     const s = newRun();
-    const boss = spawnEnemy(s, 'boss', 0, 100)!;
-    expect(targetFor(s, 3)).toBe(boss);
-    boss.y = 399;
-    const before = s.shield;
-    moveEnemies(s, []);
-    expect(s.shield).toBe(before - 40);
-    expect(boss.active).toBe(true);
-    expect(boss.y).toBe(60);
+    const boss = spawnEnemy(s, 'boss', 180, 100)!;
+    const seen = new Set<number>();
+    for (let i = 0; i < 5; i++) {
+      boss.y = 399;
+      const before = s.shield;
+      moveEnemies(s, []);
+      expect(s.shield).toBe(Math.max(0, before - 40));
+      expect(boss.active).toBe(true);
+      expect(boss.y).toBe(60);
+      seen.add(Math.round(boss.baseX));
+      s.shield = s.maxShield;
+    }
+    expect(seen.size).toBeGreaterThan(2);
   });
 });
 

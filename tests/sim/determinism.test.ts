@@ -33,4 +33,13 @@ describe('progression', () => {
       expect(r.w20).toBeLessThanOrEqual(15 * 60);
     }
   });
+  it('still progresses when the player never aims (idle play)', () => {
+    const results = [1, 2, 3, 4, 5].map((seed) => {
+      const s = newRun(seed);
+      const log = runBot(s, 1500, 20, false);
+      return { cleared: s.cleared, w5: Math.round(log.clearedAt[5]), w10: Math.round(log.clearedAt[10]), w20: Math.round(log.clearedAt[20]), breaches: log.breaches };
+    });
+    console.table(results);
+    for (const r of results) expect(r.cleared).toBeGreaterThanOrEqual(15);
+  });
 });

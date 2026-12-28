@@ -1,12 +1,13 @@
 import { TEST_HOOK } from './config';
 import { muteForAd, setMuted, sfx, unlockAudio } from './game/audio/sfx';
-import { boulderSprite, FAMILY_STYLE, hamsterSprite, iconSprite, INK, weaponSprite, YELLOW } from './game/render/art';
+import { boulderSprite, FAMILY_STYLE, iconSprite, INK, YELLOW } from './game/render/art';
 import { burst, clearFx, drawFx, emit, floatText } from './game/render/fx';
+import { hamsterSprite, weaponSprite } from './game/render/hamsters';
 import { computeLayout, Layout } from './game/render/layout';
 import { drawModal, Modal, ModalHost } from './game/render/modals';
 import { compact, createView, Drag, drawBossBar, drawFace, drawField, drawGrid, drawHud, drawStrip, mapping } from './game/render/scene';
 import { button, hits, inside, L, panel, text } from './game/render/widgets';
-import { biomeOf, BIOMES, FAMILIES, familyOf, laneX, offlineSeeds, OFFLINE_MODAL_MIN, SLOTS, TECH, TECH_IDS, techCost, TPS, WEAPON_NAMES } from './game/sim/balance';
+import { AIM_MAX_Y, biomeOf, BIOMES, FAMILIES, familyOf, GRID_COLS, GRID_ROWS, laneX, offlineSeeds, OFFLINE_MODAL_MIN, SLOTS, TECH, TECH_IDS, techCost, TPS, WEAPON_NAMES } from './game/sim/balance';
 import type { SimEvent } from './game/sim/events';
 import { canPrestige } from './game/sim/prestige';
 import { createMeta, createRun, GameState } from './game/sim/state';
@@ -101,8 +102,8 @@ function handle(events: SimEvent[]): void {
     switch (e.type) {
       case 'fire': {
         view.recoil[e.slot] = 0.12;
-        view.laneKick[e.lane] = 0.12;
-        const x = m.x(laneX(e.lane)) + Math.min(24, f.w * 0.05);
+        view.colKick[e.col] = 0.12;
+        const x = m.x(laneX(e.col)) + Math.min(24, f.w * 0.05);
         const y = f.y + f.h - m.wallH - 6;
         emit('flash', x, y, FAMILY_STYLE[e.family].ring, (e.family === 'chestnut' ? 16 : 9) * m.u, 0, 0.09);
         if (e.family === 'chestnut' || Math.random() < 0.25) emit('smoke', x, y - 6, '#EDE6D6', 7 * m.u, 30, 0.45);
@@ -112,7 +113,7 @@ function handle(events: SimEvent[]): void {
         break;
       }
       case 'beam':
-        view.beams.push({ x: e.x, life: 0.18 });
+        view.beams.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, life: 0.18 });
         break;
       case 'hit': {
         const x = m.x(e.x) + (Math.random() - 0.5) * 20;
@@ -175,7 +176,7 @@ function handle(events: SimEvent[]): void {
         if (!tutorialDone) tutorialDone = true;
         if (e.evolved) {
           const family = familyOf(e.tier);
-          announce(`${family.toUpperCase()}!`, L('계열 진화!', 'Weapon evolved!'), weaponSprite(family, 0), color);
+          announce(`${family.toUpperCase()}!`, L('계열 진화!', 'Weapon evolved!'), weaponSprite(family, 2), color);
           burst('confetti', f.x + f.w / 2, f.y + f.h * 0.35, color, 40, 9, 340, 1);
           hitstop = 0.05;
           sfx.fanfare();
@@ -189,6 +190,7 @@ function handle(events: SimEvent[]): void {
         markDirty();
         break;
       case 'waveStart':
+        if (e.wave <= 3 && !state.aim) toast = { value: L('전장을 탭·드래그하면 조준!', 'Tap or drag the field to aim!'), life: 2.6 };
         if (biomeOf(e.wave) !== view.biome) {
           view.prevBiome = view.biome;
           view.biome = biomeOf(e.wave);
@@ -200,6 +202,7 @@ function handle(events: SimEvent[]): void {
         if (!banner) announce('WAVE CLEAR!', `WAVE ${e.wave}`, hamsterSprite(familyOf(1), 'victory'), '#4FD1A5', 0.9);
         sfx.coin();
         react('victory', 1);
+        view.cheer = 1.4;
         save();
         maybeMidgame(e.wave);
         break;
@@ -404,9 +407,10 @@ function drawHint(): void {
       ctx.beginPath(); ctx.roundRect(x - 8, y - 6, 16, 34, 8); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.roundRect(x - 16, y + 16, 34, 26, 12); ctx.fill(); ctx.stroke();
       // put the caption on a row that holds neither of the two twins
-      const row = [1, 2, 0].find((r) => r !== Math.floor(i / 4) && r !== Math.floor(j / 4))!;
-      const first = layout.cells[row * 4];
-      const label = { x: first.x, y: first.y + first.h / 2 - 12, w: layout.cells[3].x + layout.cells[3].w - first.x, h: 24 };
+      const row = Array.from({ length: GRID_ROWS }, (_, r) => r).find((r) => r > 0 && r !== Math.floor(i / GRID_COLS) && r !== Math.floor(j / GRID_COLS))!;
+      const first = layout.cells[row * GRID_COLS];
+      const last = layout.cells[GRID_COLS - 1];
+      const label = { x: first.x, y: first.y + first.h / 2 - 12, w: last.x + last.w - first.x, h: 24 };
       panel(ctx, label, '#FFE27A', 12, 2.5);
       text(ctx, L('같은 무기를 끌어서 합치기!', 'Drag to merge twins!'), label.x + label.w / 2, label.y + 13, 13, { max: label.w - 10 });
       return;
@@ -440,13 +444,14 @@ function render(dt: number): void {
   const lock = state.airstrikeWave - state.wave;
   button(ctx, 'bomb', layout.bomb, { icon: iconSprite('bomb'), enabled: bombReady, fill: '#FF8A5C', pressed }, () => rewarded(() => dispatch({ type: 'airstrike' })));
   text(ctx, bombReady ? (platform.env === 'crazygames' ? '▶AD' : L('▶체험', '▶Demo')) : lock > 0 ? `W+${lock}` : '', layout.bomb.x + layout.bomb.w / 2, layout.bomb.y + layout.bomb.h + 9, 11, { color: '#fff', outline: 3.5 });
+  if (state.aim) button(ctx, 'aimReset', layout.aimReset, { label: L('정면', 'Ahead'), fill: '#fff', size: 12, pressed }, () => dispatch({ type: 'aimReset' }));
 
   shownSeeds += (state.seeds - shownSeeds) * Math.min(1, dt * 12);
   if (Math.abs(state.seeds - shownSeeds) < 1) shownSeeds = state.seeds;
   drawStrip(ctx, state, layout.strip, shownSeeds);
   drawGrid(ctx, state, view, layout, drag, selected);
   drawControls();
-  if (layout.hint) text(ctx, L('Space 보급 · B 상점 · A 자동머지 · Esc 정지', 'Space supply · B shop · A auto · Esc pause'), layout.hint.x + layout.hint.w / 2, layout.hint.y + 12, 12, { color: '#FFF3D6', max: layout.hint.w });
+  if (layout.hint) text(ctx, L('전장 탭 조준 · Space 보급 · B 상점 · C 정면', 'Click field to aim · Space supply · B shop · C ahead'), layout.hint.x + layout.hint.w / 2, layout.hint.y + 12, 12, { color: '#FFF3D6', max: layout.hint.w });
 
   drawFx(ctx, modal && modal !== 'shop' ? 0 : dt);
   drawBanner(dt);
@@ -499,7 +504,8 @@ function update(dt: number): void {
     view.recoil[i] = Math.max(0, view.recoil[i] - dt);
     view.pop[i] = Math.max(0, view.pop[i] - dt);
   }
-  for (let i = 0; i < 4; i++) view.laneKick[i] = Math.max(0, view.laneKick[i] - dt);
+  for (let i = 0; i < GRID_COLS; i++) view.colKick[i] = Math.max(0, view.colKick[i] - dt);
+  view.cheer = Math.max(0, view.cheer - dt);
   for (const b of view.beams) b.life -= dt;
   view.beams = view.beams.filter((b) => b.life > 0);
   view.fade = Math.max(0, view.fade - dt);
@@ -522,6 +528,13 @@ function frame(now: number): void {
 
 const cellAt = (x: number, y: number) => layout.cells.findIndex((c) => inside(c, x, y));
 let pointer: number | null = null;
+let aiming = false;
+
+/** Tap or drag on the battlefield to point every gun there. */
+function aimAt(x: number, y: number): void {
+  const m = mapping(layout.field);
+  applyInput(state, { type: 'aim', x: m.simX(x), y: Math.min(AIM_MAX_Y, m.simY(y)) }, []);
+}
 
 canvas.addEventListener('pointerdown', (ev) => {
   if (pointer !== null) return;
@@ -533,6 +546,12 @@ canvas.addEventListener('pointerdown', (ev) => {
   const hit = [...hits].reverse().find((h) => inside(h.rect, x, y));
   if (hit) { pressed = hit.id; sfx.tap(); return; }
   if (modal) return;
+  if (inside(layout.field, x, y)) {
+    aiming = true;
+    selected = -1;
+    aimAt(x, y);
+    return;
+  }
   const cell = cellAt(x, y);
   if (cell >= 0 && state.board[cell]) drag = { from: cell, x, y, moved: false };
   else if (cell >= 0 && selected >= 0) { dispatch({ type: 'move', from: selected, to: cell }); selected = -1; }
@@ -540,7 +559,12 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 
 canvas.addEventListener('pointermove', (ev) => {
-  if (ev.pointerId !== pointer || !drag) return;
+  if (ev.pointerId !== pointer) return;
+  if (aiming) {
+    if (!modal) aimAt(ev.clientX / zoom, ev.clientY / zoom);
+    return;
+  }
+  if (!drag) return;
   if (!drag.moved) {
     const c = layout.cells[drag.from];
     if (Math.hypot(ev.clientX / zoom - drag.x, ev.clientY / zoom - drag.y) < Math.min(12, c.w * 0.2)) return;
@@ -554,6 +578,7 @@ canvas.addEventListener('pointermove', (ev) => {
 function release(ev: PointerEvent, cancelled: boolean): void {
   if (ev.pointerId !== pointer) return;
   pointer = null;
+  aiming = false;
   const x = ev.clientX / zoom;
   const y = ev.clientY / zoom;
   if (pressed) {
@@ -590,6 +615,7 @@ window.addEventListener('keydown', (ev) => {
   else if (ev.code === 'KeyB') open(modal === 'shop' ? null : 'shop');
   else if (modal) return;
   else if (ev.code === 'Space') dispatch({ type: 'supplyTap' });
+  else if (ev.code === 'KeyC') dispatch({ type: 'aimReset' });
   else if (ev.code === 'KeyA' && canSurge(state) && state.wave >= 4) rewarded(() => dispatch({ type: 'surge' }));
 });
 
