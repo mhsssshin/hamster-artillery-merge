@@ -34,6 +34,8 @@ setMuted(muted);
 
 let layout: Layout;
 let dpr = 1;
+// below 360px in either direction (a small embed) the whole UI is drawn scaled down
+let zoom = 1;
 let modal: Modal = 'start';
 let drag: Drag | null = null;
 let selected = -1;
@@ -74,7 +76,8 @@ function resize(): void {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
-  layout = computeLayout(w, h);
+  zoom = Math.min(1, w / 360, h / 360);
+  layout = computeLayout(w / zoom, h / zoom);
   drag = null;
   clearFx();
 }
@@ -413,9 +416,9 @@ function drawHint(): void {
 
 function render(dt: number): void {
   hits.length = 0;
-  const w = canvas.width / dpr;
-  const h = canvas.height / dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = canvas.width / dpr / zoom;
+  const h = canvas.height / dpr / zoom;
+  ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
   ctx.fillStyle = '#5A3F2A';
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#6E4F34';
@@ -425,7 +428,7 @@ function render(dt: number): void {
   const sy = shake > 0 ? (Math.random() - 0.5) * shake * 2 : 0;
   ctx.save();
   ctx.translate(sx, sy);
-  drawField(ctx, state, view, layout.field, dpr);
+  drawField(ctx, state, view, layout.field, dpr * zoom);
   ctx.restore();
 
   drawHud(ctx, state, layout);
@@ -525,8 +528,8 @@ canvas.addEventListener('pointerdown', (ev) => {
   pointer = ev.pointerId;
   canvas.setPointerCapture(ev.pointerId);
   unlockAudio();
-  const x = ev.clientX;
-  const y = ev.clientY;
+  const x = ev.clientX / zoom;
+  const y = ev.clientY / zoom;
   const hit = [...hits].reverse().find((h) => inside(h.rect, x, y));
   if (hit) { pressed = hit.id; sfx.tap(); return; }
   if (modal) return;
@@ -540,19 +543,19 @@ canvas.addEventListener('pointermove', (ev) => {
   if (ev.pointerId !== pointer || !drag) return;
   if (!drag.moved) {
     const c = layout.cells[drag.from];
-    if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < Math.min(12, c.w * 0.2)) return;
+    if (Math.hypot(ev.clientX / zoom - drag.x, ev.clientY / zoom - drag.y) < Math.min(12, c.w * 0.2)) return;
     drag.moved = true;
     selected = -1;
   }
-  drag.x = ev.clientX;
-  drag.y = ev.clientY;
+  drag.x = ev.clientX / zoom;
+  drag.y = ev.clientY / zoom;
 });
 
 function release(ev: PointerEvent, cancelled: boolean): void {
   if (ev.pointerId !== pointer) return;
   pointer = null;
-  const x = ev.clientX;
-  const y = ev.clientY;
+  const x = ev.clientX / zoom;
+  const y = ev.clientY / zoom;
   if (pressed) {
     const hit = [...hits].reverse().find((h) => h.id === pressed && inside(h.rect, x, y));
     pressed = '';
@@ -636,6 +639,7 @@ async function boot(): Promise<void> {
 (window as unknown as Record<string, unknown>)[TEST_HOOK] = {
   state: () => state,
   layout: () => layout,
+  zoom: () => zoom,
   modal: () => modal,
   hits: () => hits.map((h) => ({ id: h.id, rect: h.rect })),
   open,

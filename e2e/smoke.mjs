@@ -13,9 +13,7 @@ const failures = [];
 const check = (ok, message) => { if (!ok) failures.push(message); };
 
 const overlaps = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
-const center = (r) => [r.x + r.w / 2, r.y + r.h / 2];
-
-for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], [667, 375]]) {
+for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], [667, 375], [370, 208]]) {
   const tag = `${width}x${height}`;
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
@@ -27,6 +25,9 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], 
   await page.screenshot({ path: `${OUT}/${tag}-start.png` });
 
   const l = await page.evaluate(() => window.__ha.layout());
+  // layout rects are in game units; small embeds are drawn scaled down
+  const zoom = await page.evaluate(() => window.__ha.zoom());
+  const center = (r) => [(r.x + r.w / 2) * zoom, (r.y + r.h / 2) * zoom];
   const blocks = { pause: l.pause, title: l.title, shield: l.shield, mute: l.mute, field: l.field, strip: l.strip };
   l.cells.forEach((c, i) => (blocks[`cell${i}`] = c));
   l.controls.forEach((c, i) => (blocks[`control${i}`] = c));
@@ -34,7 +35,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], 
   const names = Object.keys(blocks);
   for (let i = 0; i < names.length; i++) {
     const a = blocks[names[i]];
-    check(a.x >= 0 && a.y >= 0 && a.x + a.w <= width + 0.5 && a.y + a.h <= height + 0.5, `${tag}: ${names[i]} is clipped`);
+    check(a.x >= 0 && a.y >= 0 && a.x + a.w <= width / zoom + 0.5 && a.y + a.h <= height / zoom + 0.5, `${tag}: ${names[i]} is clipped`);
     for (let j = i + 1; j < names.length; j++) check(!overlaps(a, blocks[names[j]]), `${tag}: ${names[i]} overlaps ${names[j]}`);
   }
   check(!overlaps(l.face, l.bomb), `${tag}: face overlaps bomb`);
@@ -150,4 +151,4 @@ if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-console.log('smoke OK: 5 viewports');
+console.log('smoke OK: 6 viewports');
