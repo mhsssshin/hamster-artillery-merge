@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { SAVE_BACKUP_KEY, SAVE_KEY } from '../../src/config';
+import { loadSave, migrate, restore, serialize, writeSave } from '../../src/platform/storage';
+import { newRun } from './helpers';
+
+const memory = () => {
+  const map = new Map<string, string>();
+  return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), map };
+};
+const extra = { lastSeenAt: 123, pendingOffline: 0, settings: { muted: true }, tutorialDone: true };
+
+describe('save', () => {
+  it('round-trips a run', () => {
+    const s = newRun();
+    s.wave = 8; s.cleared = 7; s.seeds = 345; s.belt = [{ tier: 2, cool: 0 }];
+    s.meta.tech.firepower = 3;
+    const store = memory();
+    writeSave(store, serialize(s, extra));
+    const loaded = loadSave(store)!;
+    const back = restore(loaded);
+    expect(back).toMatchObject({ wave: 8, cleared: 7, seeds: 345, maxShield: 170 });
+    expect(back.board.map((t) => t?.tier ?? 0)).toEqual(s.board.map((t) => t?.tier ?? 0));
+    expect(back.belt).toHaveLength(1);
+    expect(back.meta.tech.firepower).toBe(3);
+    expect(loaded.settings.muted).toBe(true);
+  });
+  it('falls back to the backup when the save is corrupt', () => {
+    const store = memory();
+    writeSave(store, serialize(newRun(), extra));
+    writeSave(store, serialize(newRun(), extra));
+    store.map.set(SAVE_KEY, '{oops');
+    expect(store.map.has(SAVE_BACKUP_KEY)).toBe(true);
+    expect(loadSave(store)).not.toBeNull();
+  });
+  it('migrates the flat v0 shape and clamps bad values', () => {
+    const save = migrate({ goldenSeeds: 12, bestWaveEver: 20, tech: { headStart: 99 }, run: { wave: -4, board: [500, 'x'] } })!;
+    expect(save.meta).toMatchObject({ goldenSeeds: 12, bestWave: 20 });
+    expect(save.meta.tech.headStart).toBe(3);
+    expect(save.run.wave).toBe(1);
+    expect(save.run.board.slice(0, 2)).toEqual([30, 0]);
+  });
+  it('rejects saves from a newer version and non-objects', () => {
+    expect(migrate({ v: 99 })).toBeNull();
+    expect(migrate(null)).toBeNull();
+    expect(loadSave(memory())).toBeNull();
+  });
+});

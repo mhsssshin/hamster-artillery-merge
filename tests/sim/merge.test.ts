@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_TIER, mergeCost, SLOTS, tokenCost } from '../../src/game/sim/balance';
+import type { SimEvent } from '../../src/game/sim/events';
+import { autoMergeOnce, buyToken, giveToken, moveToken } from '../../src/game/sim/merge';
+import { newRun } from './helpers';
+
+const token = (tier: number) => ({ tier, cool: 0 });
+
+describe('merge', () => {
+  it('merges two equal tiers and charges mergeCost', () => {
+    const s = newRun();
+    s.seeds = 100;
+    const out: SimEvent[] = [];
+    expect(moveToken(s, 1, 2, out)).toBe(true);
+    expect(s.board[1]).toBeNull();
+    expect(s.board[2]!.tier).toBe(2);
+    expect(s.seeds).toBe(100 - mergeCost(1));
+    expect(out[0]).toMatchObject({ type: 'merge', tier: 2, evolved: false });
+  });
+  it('rejects a merge without enough seeds and leaves the board alone', () => {
+    const s = newRun();
+    s.seeds = 0;
+    const out: SimEvent[] = [];
+    expect(moveToken(s, 1, 2, out)).toBe(false);
+    expect(s.board[1]!.tier).toBe(1);
+    expect(out[0]).toMatchObject({ type: 'deny', reason: 'seeds', need: 10 });
+  });
+  it('swaps different tiers and moves into empty slots for free', () => {
+    const s = newRun();
+    s.board[2] = token(3);
+    moveToken(s, 1, 2, []);
+    expect([s.board[1]!.tier, s.board[2]!.tier]).toEqual([3, 1]);
+    moveToken(s, 1, 8, []);
+    expect(s.board[1]).toBeNull();
+    expect(s.board[8]!.tier).toBe(3);
+  });
+  it('never goes past the last tier and flags family evolution', () => {
+    const s = newRun();
+    s.seeds = 1e15;
+    s.board[1] = token(MAX_TIER);
+    s.board[2] = token(MAX_TIER);
+    moveToken(s, 1, 2, []);
+    expect(s.board[1]!.tier).toBe(MAX_TIER);
+    s.board[1] = token(6);
+    s.board[2] = token(6);
+    const out: SimEvent[] = [];
+    moveToken(s, 1, 2, out);
+    expect(out[0]).toMatchObject({ type: 'merge', tier: 7, evolved: true });
+  });
+  it('sends overflow to the belt, then to seeds, and refills from the belt', () => {
+    const s = newRun();
+    for (let i = 0; i < SLOTS; i++) s.board[i] = token(1);
+    for (let i = 0; i < 3; i++) giveToken(s, 1, []);
+    expect(s.belt).toHaveLength(3);
+    const seeds = s.seeds;
+    giveToken(s, 1, []);
+    expect(s.seeds).toBe(seeds + 9);
+    s.seeds = 100;
+    moveToken(s, 0, 1, []);
+    expect(s.board[0]).not.toBeNull();
+    expect(s.belt).toHaveLength(2);
+  });
+  it('sells only T1–T5 in the shop', () => {
+    const s = newRun();
+    s.seeds = 100000;
+    expect(buyToken(s, 6, [])).toBe(false);
+    expect(buyToken(s, 5, [])).toBe(true);
+    expect(s.seeds).toBe(100000 - tokenCost(5));
+  });
+  it('auto-merges the lowest pair first', () => {
+    const s = newRun();
+    s.seeds = 1000;
+    s.board[5] = token(3);
+    s.board[6] = token(3);
+    autoMergeOnce(s, []);
+    expect(s.board.filter((t) => t?.tier === 2)).toHaveLength(1);
+    expect(s.board.filter((t) => t?.tier === 3)).toHaveLength(2);
+  });
+});

@@ -1,9 +1,16 @@
 # 🐹 Hamster Artillery
 
-> **Status: PRD / Planning Complete — Implementation Pending.**
-> 이 저장소는 **기획·설계 문서 전용**입니다. 게임 코드는 아직 없고, CrazyGames 제출도 하지 않았습니다.
-> 2027-01-10 1슬롯은 `Haulerang`이 쓰고 있으며, 이 게임은 그 뒤 대기열 후보입니다.
-> 상태 표기: **"제출 준비 완료"로 부르지 않습니다.**
+> **Status: Phase 1 플레이 가능 MVP (2026-12-28).** CrazyGames 제출은 하지 않았습니다.
+> 아트 QA 게이트(`[P1-A]`)를 통과하지 않았으므로 **"제출 준비 완료"로 부르지 않습니다.**
+> 플레이: https://mhsssshin.github.io/games/hamster-artillery/
+
+```bash
+npm install
+npm run dev        # 개발 서버
+npm test           # sim 단위 테스트
+npm run build      # typecheck + dist/
+npm run test:e2e   # build 후 실행, playwright chromium 필요
+```
 
 **Lightweight 2D merge & idle shooter defense for CrazyGames — cute hamster squad vs. rolling boulders.**
 (TypeScript + Vite + Canvas 2D · 런타임 의존성 0 · 과금 없음 · 선택형 보상형 광고 전용)
@@ -118,6 +125,6 @@
 | 단계 | 상태 |
 | --- | --- |
 | 기획 / PRD 패키지 (이 저장소) | ✅ 완료 (2026-12-27) |
-| 게임 구현 (Claude Code, MH) | ⬜ 미착수 — `IMPROVEMENTS.md` P0부터 |
-| 아트·컷인·커버·프리뷰 | ⬜ 미착수 — `docs/ART_DIRECTION.md` 기준 |
+| 게임 구현 (Claude Code, MH) | 🟡 Phase 1 MVP — 남은 항목은 `IMPROVEMENTS.md` |
+| 아트·컷인·커버·프리뷰 | 🟡 절차적 인게임 아트만 — 모델시트·컷인·커버·영상 미착수 |
 | CrazyGames 제출 | ⬜ 미정 — `Haulerang`(2027-01-10 1슬롯) 뒤 대기열 후보 |
