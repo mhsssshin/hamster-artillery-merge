@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_BACKUP_KEY, SAVE_KEY } from '../../src/config';
+import { createRetention } from '../../src/game/sim/retention';
 import { loadSave, migrate, restore, serialize, writeSave } from '../../src/platform/storage';
 import { newRun } from './helpers';
 
@@ -7,7 +8,7 @@ const memory = () => {
   const map = new Map<string, string>();
   return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), map };
 };
-const extra = { lastSeenAt: 123, pendingOffline: 0, settings: { muted: true }, tutorialDone: true };
+const extra = { lastSeenAt: 123, pendingOffline: 0, settings: { muted: true }, tutorialDone: true, retention: createRetention() };
 
 describe('save', () => {
   it('round-trips a run', () => {
@@ -54,6 +55,22 @@ describe('save', () => {
     expect(s).toMatchObject({ wave: 12, seeds: 77, aim: null });
     writeSave(store, serialize(s, extra));
     expect(loadSave(store)!.run.board).toHaveLength(16);
+  });
+  it('gives a v1 save a fresh retention loop and keeps a v2 one', () => {
+    const v1 = migrate({ v: 1, meta: {}, run: { wave: 5, board: [] } })!;
+    expect(v1.v).toBe(2);
+    expect(v1.retention).toMatchObject({ supplyDay: 1, lastClaimDay: '', quests: [] });
+    const retention = createRetention();
+    retention.supplyDay = 4;
+    retention.lastClaimDay = '2027-01-01';
+    retention.streak = 3;
+    const store = memory();
+    writeSave(store, serialize(newRun(), { ...extra, retention }));
+    expect(loadSave(store)!.retention).toMatchObject({ supplyDay: 4, lastClaimDay: '2027-01-01', streak: 3 });
+    const damaged = migrate({ v: 2, retention: { supplyDay: 99, lastClaimDay: 'x', quests: [{ id: 'nope' }, { id: 'kills', progress: 999, target: 60 }] } })!;
+    expect(damaged.retention.supplyDay).toBe(7);
+    expect(damaged.retention.lastClaimDay).toBe('');
+    expect(damaged.retention.quests).toEqual([{ id: 'kills', target: 60, progress: 60, reward: 120, claimed: false }]);
   });
   it('rejects saves from a newer version and non-objects', () => {
     expect(migrate({ v: 99 })).toBeNull();

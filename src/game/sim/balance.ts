@@ -17,7 +17,7 @@ export const FIELD_H = 400;
 export const LANE_W = FIELD_W / GRID_COLS;
 export const laneX = (lane: number) => LANE_W * (lane + 0.5);
 
-export const SUPPLY_INTERVAL_S = 5;
+export const SUPPLY_INTERVAL_S = 5.5;
 export const SUPPLY_MIN_S = 2.5;
 export const FIRST_SUPPLY_S = 1.5;
 export const SUPPLY_TAP_COOLDOWN_S = 2.5;
@@ -70,7 +70,7 @@ export const LOB_DEPTHS = [250, 190, 290, 130] as const;
 export type EnemyKind = 'roller' | 'pebble' | 'splitter' | 'iron' | 'crimson' | 'frost' | 'star' | 'mini' | 'boss';
 export interface EnemyDef { hp: number; speed: number; damage: number; radius: number; drop: number }
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  roller: { hp: 40, speed: 24, damage: 8, radius: 26, drop: 1 },
+  roller: { hp: 44, speed: 24, damage: 8, radius: 26, drop: 1 },
   pebble: { hp: 18, speed: 40, damage: 3, radius: 16, drop: 0 },
   splitter: { hp: 56, speed: 22, damage: 10, radius: 29, drop: 1.6 },
   iron: { hp: 26, speed: 52, damage: 5, radius: 21, drop: 0.8 },
@@ -81,9 +81,9 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   boss: { hp: 800, speed: 14, damage: 40, radius: 80, drop: 0 },
 };
 
-export const HP_GROWTH = 1.13;
-export const MINIBOSS_MULT = 10;
-export const BOSS_MULT = 20;
+export const HP_GROWTH = 1.145;
+export const MINIBOSS_MULT = 9;
+export const BOSS_MULT = 17;
 
 export function enemyHp(kind: EnemyKind, wave: number): number {
   const scale = Math.pow(HP_GROWTH, wave - 1);
@@ -95,14 +95,14 @@ export function enemyHp(kind: EnemyKind, wave: number): number {
 export const speedMul = (wave: number) => 1 + 0.004 * Math.min(wave, 80);
 export const isBossWave = (wave: number) => wave % 10 === 0;
 export const isMiniWave = (wave: number) => wave % 10 === 5;
-export const enemyCount = (wave: number) => (isBossWave(wave) ? 3 : isMiniWave(wave) ? 4 : 5 + Math.floor(0.35 * wave));
-export const spawnInterval = (wave: number) => Math.max(0.8, 1.6 - 0.02 * wave);
+export const enemyCount = (wave: number) => (isBossWave(wave) ? 7 : isMiniWave(wave) ? 8 : 8 + Math.floor(0.6 * wave));
+export const spawnInterval = (wave: number) => Math.max(1.1, 2.3 - 0.028 * wave);
 export const biomeOf = (wave: number) => Math.floor((wave - 1) / 10) % 5;
 export const BIOMES = ['Meadow', 'Orchard Quarry', 'Sunset Canyon', 'Frost Ridge', 'Starlight Crater'] as const;
 
 export function dropSeeds(kind: EnemyKind, wave: number): number {
-  const base = 2 + 0.45 * wave;
-  if (kind === 'pebble') return Math.round(1 + 0.2 * wave);
+  const base = 1.7 + 0.38 * wave;
+  if (kind === 'pebble') return Math.round(1 + 0.17 * wave);
   if (kind === 'mini') return 60 + 4 * wave;
   if (kind === 'boss') return 150 + 10 * wave;
   return Math.round(ENEMIES[kind].drop * base);

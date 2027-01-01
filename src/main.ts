@@ -4,12 +4,16 @@ import { boulderSprite, FAMILY_STYLE, iconSprite, INK, YELLOW } from './game/ren
 import { burst, clearFx, drawFx, emit, floatText } from './game/render/fx';
 import { hamsterSprite, weaponSprite } from './game/render/hamsters';
 import { computeLayout, Layout } from './game/render/layout';
-import { drawModal, Modal, ModalHost } from './game/render/modals';
+import { drawModal, Modal, ModalHost, QUEST_TEXT } from './game/render/modals';
 import { compact, createView, Drag, drawBossBar, drawFace, drawField, drawGrid, drawHud, drawStrip, mapping } from './game/render/scene';
 import { button, hits, inside, L, panel, text } from './game/render/widgets';
-import { AIM_MAX_Y, biomeOf, BIOMES, FAMILIES, familyOf, GRID_COLS, GRID_ROWS, laneX, offlineSeeds, OFFLINE_MODAL_MIN, SLOTS, TECH, TECH_IDS, techCost, TPS, WEAPON_NAMES } from './game/sim/balance';
+import { AIM_MAX_Y, biomeOf, BIOMES, familyOf, GRID_COLS, GRID_ROWS, laneX, offlineSeeds, OFFLINE_MODAL_MIN, SLOTS, TECH, TECH_IDS, techCost, tokenCost, TPS, WEAPON_NAMES } from './game/sim/balance';
 import type { SimEvent } from './game/sim/events';
 import { canPrestige } from './game/sim/prestige';
+import {
+  canClaimSupply, claimBonus, claimQuest, claimSupply, createRetention, dayKeyOf,
+  ensureQuests, nextGoal, recordQuestEvent, RetentionState,
+} from './game/sim/retention';
 import { createMeta, createRun, GameState } from './game/sim/state';
 import { canAirstrike, canSurge, SimInput, stepRun, applyInput } from './game/sim/tick';
 import { midgameAllowed } from './platform/adRules';
@@ -33,11 +37,23 @@ let tutorialDone = saved?.tutorialDone ?? false;
 let pendingOffline = saved?.pendingOffline ?? 0;
 setMuted(muted);
 
+// D1 retention (P1-11) + first-60-seconds onboarding script (P1-5)
+const retention: RetentionState = saved?.retention ?? createRetention();
+let today = dayKeyOf(new Date());
+ensureQuests(retention, today, state.meta.bestWave);
+const firstSession = !saved;
+const returning = !!saved && saved.lastSeenAt > 0;
+let supply25Done = !firstSession;
+let buyGuideShown = !firstSession;
+let boughtOnce = !firstSession;
+
 let layout: Layout;
 let dpr = 1;
 // below 360px in either direction (a small embed) the whole UI is drawn scaled down
 let zoom = 1;
-let modal: Modal = 'start';
+// No title screen: the game is already playing behind the boot splash (conversion).
+// Returning players get the return/daily modal; a first session never sees a popup in 60s.
+let modal: Modal = null;
 let drag: Drag | null = null;
 let selected = -1;
 let pressed = '';
@@ -49,7 +65,7 @@ let slowmo = 0;
 let banner: { title: string; sub: string; life: number; art: HTMLCanvasElement; color: string } | null = null;
 let toast: { value: string; life: number } | null = null;
 let dirty = 0;
-let playing = false;
+let playing = true;
 let lastRewardedAt: number | null = null;
 const midgames: number[] = [];
 const sessionStart = performance.now();
@@ -67,7 +83,17 @@ let lastSeen = Date.now();
 function save(): void {
   dirty = 0;
   lastSeen = Date.now();
-  writeSave(store, serialize(state, { lastSeenAt: lastSeen, pendingOffline, settings: { muted }, tutorialDone }));
+  writeSave(store, serialize(state, { lastSeenAt: lastSeen, pendingOffline, settings: { muted }, tutorialDone, retention }));
+}
+
+/** Calendar rolled over mid-session: fresh quests, supply claimable again. */
+function checkDayRollover(): void {
+  const now = dayKeyOf(new Date());
+  if (now === today) return;
+  today = now;
+  ensureQuests(retention, today, state.meta.bestWave);
+  toast = { value: L('새로운 일일 퀘스트와 보급이 도착했어요!', 'New daily quests & supply!'), life: 3 };
+  save();
 }
 const markDirty = () => { if (!dirty) dirty = 2; };
 
@@ -131,6 +157,8 @@ function handle(events: SimEvent[]): void {
         shake = Math.max(shake, 3);
         break;
       case 'kill': {
+        questEvent('kill');
+        if (e.kind === 'boss' || e.kind === 'mini') questEvent('bossKill');
         const x = m.x(e.x);
         const y = Math.max(f.y + 44, m.y(e.y));
         const big = e.kind === 'boss' || e.kind === 'mini';
@@ -161,6 +189,7 @@ function handle(events: SimEvent[]): void {
         sfx.boom();
         break;
       case 'merge': {
+        questEvent('merge');
         const c = layout.cells[e.slot];
         const x = c.x + c.w / 2;
         const y = c.y + c.h / 2;
@@ -199,6 +228,7 @@ function handle(events: SimEvent[]): void {
         }
         break;
       case 'waveClear':
+        questEvent('waveClear');
         if (!banner) announce('WAVE CLEAR!', `WAVE ${e.wave}`, hamsterSprite(familyOf(1), 'victory'), '#4FD1A5', 0.9);
         sfx.coin();
         react('victory', 1);
@@ -261,10 +291,24 @@ function handle(events: SimEvent[]): void {
   }
 }
 
+function questEvent(event: Parameters<typeof recordQuestEvent>[1]): void {
+  const done = recordQuestEvent(retention, event);
+  if (done.length > 0 && !toast) {
+    toast = { value: L('일일 퀘스트 완료! 보급 칩에서 보상 받기', 'Quest complete! Claim it from the supply chip'), life: 2.4 };
+  }
+  if (done.length > 0) markDirty();
+}
+
 function dispatch(input: SimInput): void {
   const out: SimEvent[] = [];
   applyInput(state, input, out);
-  if (input.type === 'buy' && out.some((e) => e.type !== 'deny')) sfx.coin();
+  const denied = out.some((e) => e.type === 'deny');
+  if (input.type === 'buy' && !denied) {
+    sfx.coin();
+    boughtOnce = true;
+    questEvent('buy');
+  }
+  if (input.type === 'supplyTap' && !denied) questEvent('supplyTap');
   markDirty();
   handle(out);
 }
@@ -302,12 +346,6 @@ function maybeMidgame(clearedWave: number): void {
 // ---------- modals ----------
 
 function open(next: Modal): void {
-  if (modal === 'start' && next === null) {
-    unlockAudio();
-    playing = true;
-    platform.gameplayStart();
-    next = pendingOffline > 0 ? 'offline' : state.phase === 'breach' ? 'breach' : null;
-  }
   modal = next;
   drag = null;
   selected = -1;
@@ -337,6 +375,35 @@ const host: ModalHost = {
     setMuted(muted);
     save();
   },
+  retention,
+  get today() { return today; },
+  claimSupply() {
+    const reward = claimSupply(retention, today);
+    if (!reward) return;
+    dispatch({ type: 'grantSeeds', amount: reward.seeds });
+    if (reward.golden > 0) state.meta.goldenSeeds += reward.golden;
+    announce('SUPPLY!', L(`씨앗 +${reward.seeds}${reward.golden ? ` · 황금 +${reward.golden}` : ''}`,
+      `+${reward.seeds} seeds${reward.golden ? ` · +${reward.golden} gold` : ''}`),
+      iconSprite(reward.golden ? 'gold' : 'seed'), '#4FD1A5', 1.6);
+    sfx.fanfare();
+    save();
+  },
+  claimQuest(index) {
+    const seeds = claimQuest(retention, index);
+    if (seeds <= 0) return;
+    dispatch({ type: 'grantSeeds', amount: seeds });
+    toast = { value: L(`퀘스트 보상 씨앗 +${seeds}`, `Quest reward +${seeds} seeds`), life: 1.6 };
+    sfx.coin();
+    save();
+  },
+  claimBonus() {
+    const seeds = claimBonus(retention, state.meta.bestWave);
+    if (seeds <= 0) return;
+    dispatch({ type: 'grantSeeds', amount: seeds });
+    announce('BONUS!', L(`3종 완료 보너스 씨앗 +${seeds}`, `All-3 bonus +${seeds} seeds`), iconSprite('gold'), YELLOW, 1.6);
+    sfx.fanfare();
+    save();
+  },
 };
 
 // ---------- drawing ----------
@@ -347,6 +414,11 @@ function drawControls(): void {
   const cool = Math.max(0, state.tapReadyAt - state.tick) / (2.5 * TPS);
   if (cool > 0) { ctx.fillStyle = 'rgba(43,33,24,.35)'; ctx.fillRect(supply.x + 3, supply.y + supply.h - 3 - (supply.h - 6) * cool, supply.w - 6, (supply.h - 6) * cool); }
   button(ctx, 'shop', shop, { icon: iconSprite('shop'), label: L('상점', 'Shop'), pressed }, () => open(modal === 'shop' ? null : 'shop'));
+  if (buyGuideShown && !boughtOnce && sessionSeconds() < 75) {
+    ctx.strokeStyle = YELLOW;
+    ctx.lineWidth = 4 + Math.sin(view.time * 8) * 1.5;
+    ctx.beginPath(); ctx.roundRect(shop.x - 3, shop.y - 3, shop.w + 6, shop.h + 6, 16); ctx.stroke();
+  }
 
   const chip = state.meta.tech.autoChip > 0;
   const surge = Math.ceil((state.surgeUntil - state.tick) / TPS);
@@ -394,15 +466,29 @@ function drawBanner(dt: number): void {
 
 function drawHint(): void {
   if (tutorialDone || modal || drag) return;
+  // P1-5: guide the first merge inside 8s; after 6s without a merge, escalate the demo
+  const escalated = sessionSeconds() > 6;
   for (let i = 0; i < SLOTS; i++) {
     for (let j = i + 1; j < SLOTS; j++) {
       const a = state.board[i];
       if (!a || a.tier !== state.board[j]?.tier) continue;
       const from = layout.cells[i];
       const to = layout.cells[j];
+      for (const cell of [from, to]) {
+        ctx.strokeStyle = YELLOW;
+        ctx.lineWidth = 4 + Math.sin(view.time * 8) * 1.5;
+        ctx.beginPath(); ctx.roundRect(cell.x - 2, cell.y - 2, cell.w + 4, cell.h + 4, 14); ctx.stroke();
+      }
       const k = Math.min(1, ((view.time % 1.6) / 1.6) * 1.35);
       const x = from.x + from.w / 2 + (to.x - from.x) * k;
       const y = from.y + from.h * 0.7 + (to.y - from.y) * k;
+      if (escalated) {
+        // ghost hamster rides the drag path so the gesture reads without words
+        ctx.globalAlpha = 0.85;
+        const gs = from.w * 0.9;
+        ctx.drawImage(hamsterSprite('acorn', 'hyped'), x - gs / 2, y - gs * 0.95, gs, gs);
+        ctx.globalAlpha = 1;
+      }
       ctx.fillStyle = '#FFF8E8'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.roundRect(x - 8, y - 6, 16, 34, 8); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.roundRect(x - 16, y + 16, 34, 26, 12); ctx.fill(); ctx.stroke();
@@ -412,10 +498,38 @@ function drawHint(): void {
       const last = layout.cells[GRID_COLS - 1];
       const label = { x: first.x, y: first.y + first.h / 2 - 12, w: last.x + last.w - first.x, h: 24 };
       panel(ctx, label, '#FFE27A', 12, 2.5);
-      text(ctx, L('같은 무기를 끌어서 합치기!', 'Drag to merge twins!'), label.x + label.w / 2, label.y + 13, 13, { max: label.w - 10 });
+      text(ctx, escalated ? L('여기! 같은 무기를 끌어서 합치기!', 'Here! Drag a twin onto its pair!')
+        : L('같은 무기를 끌어서 합치기!', 'Drag to merge twins!'), label.x + label.w / 2, label.y + 13, 13, { max: label.w - 10 });
       return;
     }
   }
+}
+
+/** HUD next-goal chip (P1-11): supply / quest reward / quest progress / next boss. Tap opens daily. */
+function drawGoalChip(): void {
+  const strip = layout.strip;
+  const goal = nextGoal(retention, today, state.wave);
+  const claimable = goal.kind === 'supply' || goal.kind === 'questClaim' || goal.kind === 'bonus';
+  let label: string;
+  if (goal.kind === 'supply') label = L('보급 받기!', 'Claim supply!');
+  else if (goal.kind === 'questClaim') label = L('퀘스트 보상!', 'Quest reward!');
+  else if (goal.kind === 'bonus') label = L('보너스 받기!', 'Claim bonus!');
+  else if (goal.kind === 'quest') {
+    const q = retention.quests[goal.index];
+    const [ko, en] = QUEST_TEXT[q.id];
+    label = `${L(ko, en)} ${q.progress}/${q.target}`;
+  } else label = L(`보스 W${goal.wave}`, `Boss W${goal.wave}`);
+  const w = Math.min(strip.w * 0.44, 190);
+  const chip = { x: strip.x + strip.w - w - 4, y: strip.y + 3, w, h: strip.h - 6 };
+  panel(ctx, chip, claimable ? '#FFE27A' : '#F4E7C5', Math.min(12, chip.h / 2), claimable ? 3 : 2);
+  const icon = Math.min(20, chip.h - 6);
+  ctx.drawImage(iconSprite(goal.kind === 'bonus' ? 'gold' : 'seed'), chip.x + 5, chip.y + (chip.h - icon) / 2, icon, icon);
+  text(ctx, label, chip.x + icon + 9 + (chip.w - icon - 14) / 2, chip.y + chip.h / 2 + 1, Math.min(13, chip.h * 0.52), { max: chip.w - icon - 16 });
+  if (claimable) {
+    ctx.fillStyle = '#FF5A4E'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(chip.x + chip.w - 4, chip.y + 4, 6 + Math.sin(view.time * 6), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  hits.push({ id: 'dailyChip', rect: chip, action: () => open('daily') });
 }
 
 function render(dt: number): void {
@@ -449,6 +563,7 @@ function render(dt: number): void {
   shownSeeds += (state.seeds - shownSeeds) * Math.min(1, dt * 12);
   if (Math.abs(state.seeds - shownSeeds) < 1) shownSeeds = state.seeds;
   drawStrip(ctx, state, layout.strip, shownSeeds);
+  drawGoalChip();
   drawGrid(ctx, state, view, layout, drag, selected);
   drawControls();
   if (layout.hint) text(ctx, L('전장 탭 조준 · Space 보급 · B 상점 · C 정면', 'Click field to aim · Space supply · B shop · C ahead'), layout.hint.x + layout.hint.w / 2, layout.hint.y + 12, 12, { color: '#FFF3D6', max: layout.hint.w });
@@ -486,6 +601,22 @@ const paused = () => adBusy || document.hidden || (modal !== null && modal !== '
 
 function update(dt: number): void {
   view.time += dt;
+  if (Math.floor(view.time) % 20 === 0) checkDayRollover();
+  // P1-5 first-session script: 25s supply drop, 40s first-purchase guide. No popups/ads in 60s.
+  if (firstSession && !modal) {
+    const t = sessionSeconds();
+    if (!supply25Done && t >= 25) {
+      supply25Done = true;
+      dispatch({ type: 'grantToken', tier: 2 });
+      announce('SUPPLY!', L('보급 도착! T2 무기 지급', 'Supply drop! Free T2'), iconSprite('supply'), '#4FD1A5', 1.5);
+      sfx.fanfare();
+    }
+    if (!buyGuideShown && t >= 40) {
+      buyGuideShown = true;
+      if (state.seeds < tokenCost(1)) dispatch({ type: 'grantSeeds', amount: tokenCost(1) - state.seeds });
+      toast = { value: L('상점에서 첫 무기를 사보세요!', 'Buy your first weapon in the shop!'), life: 4 };
+    }
+  }
   if (!paused()) {
     if (hitstop > 0) hitstop -= dt;
     else {
@@ -608,11 +739,11 @@ canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 window.addEventListener('keydown', (ev) => {
   if (ev.repeat || adBusy) return;
   if (ev.code === 'Space') ev.preventDefault();
-  if (modal === 'start') { if (ev.code === 'Space' || ev.code === 'Enter') open(null); return; }
-  if (modal === 'breach' || modal === 'offline') return;
+  if (modal === 'breach') return;
   if (ev.code === 'Escape') open(modal ? null : 'pause');
   else if (ev.code === 'KeyP') open(modal === 'pause' ? null : 'pause');
   else if (ev.code === 'KeyB') open(modal === 'shop' ? null : 'shop');
+  else if (ev.code === 'KeyD') open(modal === 'daily' ? null : 'daily');
   else if (modal) return;
   else if (ev.code === 'Space') dispatch({ type: 'supplyTap' });
   else if (ev.code === 'KeyC') dispatch({ type: 'aimReset' });
@@ -627,7 +758,8 @@ document.addEventListener('visibilitychange', () => {
   } else {
     last = performance.now();
     addAwayEarnings(Date.now() - lastSeen);
-    if (pendingOffline > 0 && modal !== 'start' && state.phase !== 'breach') open('offline');
+    checkDayRollover();
+    if (pendingOffline > 0 && modal === null && state.phase !== 'breach') open('offline');
     save();
     if (playing) platform.gameplayStart();
   }
@@ -642,23 +774,29 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 
 async function boot(): Promise<void> {
   progress(0.15);
-  await platform.init();
-  platform.loadingStart();
-  progress(0.35);
-  const jobs: (() => unknown)[] = [
-    ...FAMILIES.map((f) => () => [hamsterSprite(f, 'idle'), hamsterSprite(f, 'fire'), weaponSprite(f, 0)]),
-    () => (['roller', 'splitter', 'mini', 'boss'] as const).map((k) => boulderSprite(k, 0)),
-  ];
-  for (let i = 0; i < jobs.length; i++) {
-    jobs[i]();
-    progress(0.35 + (0.65 * (i + 1)) / jobs.length);
-    await nextFrame();
-  }
+  // SDK init runs in parallel and never blocks the first frame (conversion);
+  // loading/gameplay signals are sent as soon as the SDK is actually ready.
+  const sdkReady = platform.init().then(() => {
+    platform.loadingStart();
+    platform.loadingStop();
+    if (playing) platform.gameplayStart();
+  }).catch(() => undefined);
+  void sdkReady;
+  // warm only what the first frame draws; every other sprite is cached lazily on first use
+  hamsterSprite('acorn', 'idle');
+  weaponSprite('acorn', 0);
+  boulderSprite('roller', 0);
+  progress(0.7);
+  await nextFrame();
   resize();
+  progress(1);
+  // returning players land on the return/daily modal; first sessions go straight into play
+  if (returning && pendingOffline > 0) modal = 'offline';
+  else if (returning && state.cleared >= 1 && canClaimSupply(retention, today)) modal = 'daily';
+  else if (state.phase === 'breach') modal = 'breach';
   last = performance.now();
   requestAnimationFrame(frame);
   document.getElementById('boot')!.remove();
-  platform.loadingStop();
 }
 
 /** Debug and end-to-end test hook. */
@@ -671,6 +809,8 @@ async function boot(): Promise<void> {
   open,
   dispatch,
   save,
+  retention: () => retention,
+  today: () => today,
   advance(seconds: number) {
     for (let i = 0; i < seconds * TPS && state.phase !== 'breach'; i++) handle(stepRun(state));
   },

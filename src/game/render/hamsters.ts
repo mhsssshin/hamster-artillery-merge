@@ -63,7 +63,11 @@ function backGear(ctx: Ctx, family: Family, stage: number): void {
     const petals = 11 + r * 3;
     for (let i = 0; i < petals; i++) {
       const a = Math.PI * 0.88 + (i * Math.PI * 1.24) / (petals - 1);
-      shape(ctx, r === 2 ? GOLD : YELLOW, (p) => p.ellipse(50 + Math.cos(a) * 37, 43 + Math.sin(a) * 33, 9 + r * 2.4, 5.5, a, 0, Math.PI * 2), 2.2);
+      const px = 50 + Math.cos(a) * 37;
+      const py = 43 + Math.sin(a) * 33;
+      // two-tone petals: deep base, bright tip
+      shape(ctx, r === 2 ? '#D98A1F' : '#F0A62A', (p) => p.ellipse(px, py, 9 + r * 2.4, 5.5, a, 0, Math.PI * 2), 2.2);
+      shape(ctx, r === 2 ? GOLD : '#FFE27A', (p) => p.ellipse(px + Math.cos(a) * 3, py + Math.sin(a) * 3, 6 + r * 1.6, 3.6, a, 0, Math.PI * 2), 0);
     }
     if (r === 2) stroke(ctx, '#FFF3A8', 3, (p) => { p.ellipse(50, 6, 24, 6, 0, 0, Math.PI * 2); });
   }
@@ -193,17 +197,50 @@ export function drawHamster(ctx: Ctx, family: Family, expr: Expr, earFlop: numbe
   add((p) => ellipse(p, 50, 44, 32, 27));
   add((p) => ellipse(p, 26, 55, 18, 15));
   add((p) => ellipse(p, 74, 55, 18, 15));
-  sticker(ctx, parts, s.fur);
+  // tail puff peeking out behind the body widens the silhouette
+  shape(ctx, s.light, (p) => ellipse(p, 84, 86, 9, 8), 3);
+  sticker(ctx, parts, s.fur, true, true);
 
   const clip = new Path2D();
   for (const p of parts) clip.addPath(p);
   ctx.save();
   ctx.clip(clip);
+  // three shading bands: light crown, mid shade sweep, deep base
   shape(ctx, s.shade, (p) => { p.moveTo(92, 30); p.bezierCurveTo(96, 75, 70, 98, 12, 92); p.lineTo(100, 100); p.closePath(); }, 0);
+  shape(ctx, s.deep, (p) => { p.moveTo(100, 66); p.bezierCurveTo(92, 92, 66, 100, 30, 97); p.lineTo(100, 100); p.closePath(); }, 0);
   shape(ctx, s.light, (p) => { p.ellipse(33, 31, 14, 8, -0.6, 0, Math.PI * 2); }, 0);
   shape(ctx, '#FFF8E8', (p) => ellipse(p, 50, 78, 17, 14), 0);
+  shape(ctx, s.shade, (p) => { p.ellipse(50, 93, 17, 6, 0, 0, Math.PI * 2); }, 0);
   stroke(ctx, s.shade, 2, (p) => { p.moveTo(45, 27); p.lineTo(47, 34); p.moveTo(50, 25); p.lineTo(50, 33); p.moveTo(55, 27); p.lineTo(53, 34); });
+  // cheek fur tufts
+  stroke(ctx, s.deep, 2.2, (p) => {
+    p.moveTo(12, 52); p.lineTo(19, 56); p.lineTo(12, 60);
+    p.moveTo(88, 52); p.lineTo(81, 56); p.lineTo(88, 60);
+  });
+  // rim light along the top-left contour
+  ctx.globalAlpha = 0.85;
+  stroke(ctx, '#fff', 3.5, (p) => { p.moveTo(24, 34); p.quadraticCurveTo(30, 18, 48, 16); });
+  ctx.globalAlpha = 1;
   ctx.restore();
+
+  // family cheek props: each silhouette keeps a signature detail up close
+  if (family === 'acorn') {
+    // stuffed cheek pouch with a seed poking out
+    shape(ctx, '#5A4632', (p) => ellipse(p, 79, 60, 4, 5.5), 1.8);
+    stroke(ctx, '#FFF3D6', 1.2, (p) => { p.moveTo(79, 56); p.lineTo(79, 64); });
+  } else if (family === 'popcorn') {
+    // butter drip running down the forehead
+    shape(ctx, '#FFE9A8', (p) => { p.moveTo(62, 24); p.quadraticCurveTo(68, 24, 67, 32); p.quadraticCurveTo(66, 38, 63.5, 38); p.quadraticCurveTo(61, 38, 61, 31); p.closePath(); }, 1.8);
+  } else if (family === 'walnut') {
+    // stitched battle scar
+    stroke(ctx, s.deep, 2, (p) => { p.moveTo(76, 58); p.lineTo(84, 66); });
+    stroke(ctx, INK, 1.4, (p) => { p.moveTo(77, 63); p.lineTo(80, 60); p.moveTo(80, 66); p.lineTo(83, 63); });
+  } else if (family === 'chestnut') {
+    // soot smudge from the mortar
+    ctx.globalAlpha = 0.4;
+    shape(ctx, '#3A2A20', (p) => ellipse(p, 24, 62, 7, 4.5), 0);
+    ctx.globalAlpha = 1;
+  }
 
   if (family === 'chestnut') {
     // lop ears hang in front of the cheeks
@@ -218,14 +255,18 @@ export function drawHamster(ctx: Ctx, family: Family, expr: Expr, earFlop: numbe
     }, 0);
   }
 
-  face(ctx, expr, blink);
+  face(ctx, expr, blink, s.iris);
   headgear(ctx, family, stage);
 
-  // scarf and paws
+  // scarf with knot and fringe, then paws
   shape(ctx, s.accent, (p) => { p.moveTo(28, 68); p.quadraticCurveTo(50, 80, 72, 68); p.lineTo(70, 75); p.quadraticCurveTo(50, 87, 30, 75); p.closePath(); });
+  shape(ctx, s.accent, (p) => ellipse(p, 66, 76, 6, 5.5), 2.4);
+  shape(ctx, s.accent, (p) => poly(p, [62, 79, 72, 79, 70, 92, 64, 92]), 2.4);
+  stroke(ctx, INK, 1.3, (p) => { p.moveTo(65, 92); p.lineTo(65, 88); p.moveTo(68.5, 92); p.lineTo(68.5, 88); });
   outfit(ctx, family, stage);
   for (const x of [33, 67]) {
     shape(ctx, s.light, (p) => ellipse(p, x, 82, 8, 7), 2.8);
+    shape(ctx, '#FFB4C4', (p) => ellipse(p, x, 84.5, 3, 2.4), 0);
     stroke(ctx, INK, 1.4, (p) => { p.moveTo(x - 2.5, 84); p.lineTo(x - 2.5, 88); p.moveTo(x + 2.5, 84); p.lineTo(x + 2.5, 88); });
   }
   shape(ctx, s.fur, (p) => { ellipse(p, 36, 93, 9, 5); ellipse(p, 64, 93, 9, 5); }, 2.8);
@@ -245,8 +286,18 @@ export function weaponSprite(family: Family, stage: number): HTMLCanvasElement {
     const r = rankOf(stage);
     const odd = stage % 2 === 1;
     const top = 39 - r * 11 - (odd ? 3 : 0);
+    // grounding shadow, plus a warm glow behind top-stage weapons
+    ctx.fillStyle = 'rgba(43,33,24,.22)';
+    ctx.beginPath(); ctx.ellipse(50, 95, 30, 6, 0, 0, Math.PI * 2); ctx.fill();
+    if (stage >= 3) {
+      const glow = ctx.createRadialGradient(50, 52, 6, 50, 52, 52);
+      glow.addColorStop(0, 'rgba(255,201,60,.5)');
+      glow.addColorStop(1, 'rgba(255,201,60,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(50, 52, 52, 0, Math.PI * 2); ctx.fill();
+    }
     const barrel = (x: number, width: number, color: string, shine: string, from = top, to = 80) => {
-      shape(ctx, color, (p) => p.roundRect(x - width / 2, from, width, to - from, 5), 4);
+      shape(ctx, color, (p) => p.roundRect(x - width / 2, from, width, to - from, 5), 4.6);
       shape(ctx, shine, (p) => p.rect(x - width / 2 + 3, from + 4, width * 0.2, to - from - 12), 0);
     };
     const petals = (y: number, radius: number, n: number, color: string) => {

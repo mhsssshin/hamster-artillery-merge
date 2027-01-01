@@ -60,7 +60,7 @@
 ```
 tokenCost(t) = round( 18 × 2.8^(t-1) )            // 상점에서 T1~T5만 구매 가능 (T6+는 머지로만)
 mergeCost(t) = round( 10 × 1.75^(t-1) )           // T(t) 2개 → T(t+1) 합성 비용
-supplyInterval = 5.0초 (기본) → 연구 Supply Line −5%/lv, 최소 2.5초
+supplyInterval = 5.5초 (기본) → 연구 Supply Line −5%/lv, 최소 2.5초
 수동 보급 탭 = T1 무료, 쿨다운 2.5초
 벨트(3칸) 초과 시 자동 환전 = tokenCost(1) ÷ 2 = 9 씨앗
 ```
@@ -96,35 +96,39 @@ supplyInterval = 5.0초 (기본) → 연구 Supply Line −5%/lv, 최소 2.5초
 ### 5.1 적 HP
 
 ```
-boulderHP(kind, wave) = round( baseHP(kind) × 1.13^(wave-1) )
-미니보스 HP = boulderHP(Roller, wave) × 10       (2페이즈)
-바이옴 보스 HP = boulderHP(Roller, wave) × 20    (3페이즈: 껍질 60% → 코어 40%)
+boulderHP(kind, wave) = round( baseHP(kind) × 1.145^(wave-1) )
+미니보스 HP = boulderHP(Roller, wave) × 9       (2페이즈)
+바이옴 보스 HP = boulderHP(Roller, wave) × 17    (3페이즈: 껍질 60% → 코어 40%)
 ```
 
-| 웨이브 | Roller HP | 바이옴 보스 HP (×20) | 적 수 `5+floor(0.35w)` | 스폰 간격 `max(0.8, 1.6−0.02w)` | 웨이브 목표 시간 |
+| 웨이브 | Roller HP | 바이옴 보스 HP (×17) | 적 수 `8+floor(0.6w)` | 스폰 간격 `max(1.1, 2.3−0.028w)` | 웨이브 목표 시간 |
 | --- | --- | --- | --- | --- | --- |
-| W1 | 40 | — | 5 | 1.58s | 10s |
-| W5 (미니) | 65 | 미니 650 | 4+1 | 1.50s | 20~30s |
-| W10 (보스) | 120 | 2,400 | 3+1 | 1.40s | 40~60s |
-| W20 (보스) | 408 | 8,160 | 3+1 | 1.20s | 45~60s |
-| W30 (보스) | 1,385 | 27,700 | 3+1 | 1.00s | 45~60s |
-| W40 (보스) | 4,704 | 94,080 | 3+1 | 0.80s | 45~60s |
-| W50 (보스) | 15,972 | 319,440 | 3+1 | 0.80s | 50~70s |
+| W1 | 44 | — | 8 | 2.27s | ~20s |
+| W5 (미니) | 76 | 미니 684 | 8+1 | 2.16s | 25~35s |
+| W10 (보스) | 149 | 2,533 | 7+1 | 2.02s | 40~60s |
+| W20 (보스) | 576 | 9,792 | 7+1 | 1.74s | 45~60s |
+| W30 (보스) | 2,227 | 37,859 | 7+1 | 1.46s | 45~60s |
+| W40 (보스) | 8,606 | 146,302 | 7+1 | 1.18s | 45~60s |
+| W50 (보스) | 33,308 | 566,236 | 7+1 | 1.10s | 50~70s |
 
-- **적 종류별 baseHP:** Roller 40 · Pebble 18 · Moss Splitter 56 · Iron Acorn 26 · Crimson Roller 76 · Frost Boulder 96 · Star Crystal 122 (§PRD §3.4).
+2027-01-01 페이싱 개편 실측 (`npm run balance`, 봇 3종 × 50시드, 광고 액션 미사용):
+조준 봇 W5 1:51 · W10 4:05 · W20(첫 재입대) 중앙값 9:21 (p10 9:18, p90 9:26), 전멸 0.
+적극 봇 W20 9:17, 방치 봇 W20 13:36 (전멸 중앙값 1회, 벽 웨이브 0).
+
+- **적 종류별 baseHP:** Roller 44 · Pebble 18 · Moss Splitter 56 · Iron Acorn 26 · Crimson Roller 76 · Frost Boulder 96 · Star Crystal 122 (§PRD §3.4).
 - **속도 배율:** `1 + 0.004 × min(w, 80)` (상한 ×1.32).
 
 ### 5.2 씨앗 드롭
 
 ```
 drop(kind, w):
-  Roller         round(2 + 0.45w)
-  Pebble         round(1 + 0.20w)
-  Splitter       round(1.6 × (2 + 0.45w))       // 분열 포함 총량
-  Iron Acorn     round(0.8 × (2 + 0.45w))
-  Crimson Roller round(1.3 × (2 + 0.45w))
-  Frost Boulder  round(1.5 × (2 + 0.45w))
-  Star Crystal   round(1.8 × (2 + 0.45w))
+  Roller         round(1.7 + 0.38w)
+  Pebble         round(1 + 0.17w)
+  Splitter       round(1.6 × (1.7 + 0.38w))       // 분열 포함 총량
+  Iron Acorn     round(0.8 × (1.7 + 0.38w))
+  Crimson Roller round(1.3 × (1.7 + 0.38w))
+  Frost Boulder  round(1.5 × (1.7 + 0.38w))
+  Star Crystal   round(1.8 × (1.7 + 0.38w))
   미니보스       60 + 4w
   바이옴 보스    150 + 10w
   웨이브 클리어 보너스  10 + 2w
@@ -331,7 +335,7 @@ offlineSeeds = floor(offlineRate × elapsedMin)
 | 상수 | 값 |
 | --- | --- |
 | `GRID_COLS` / `GRID_ROWS_START` / `GRID_ROWS_MAX` | 4 / 3 / 4 |
-| `SUPPLY_INTERVAL` | 5.0s (최소 2.5s) |
+| `SUPPLY_INTERVAL` | 5.5s (최소 2.5s) |
 | `SUPPLY_TAP_COOLDOWN` | 2.5s |
 | `BELT_SIZE` | 3 |
 | `SHOP_MAX_TIER` | 5 |
@@ -340,8 +344,8 @@ offlineSeeds = floor(offlineRate × elapsedMin)
 | `RATE` | Acorn 2.0 · Popcorn 3.2 · Walnut 6.0 · Chestnut 0.8 · Sunflower 1.6 |
 | `TOKEN_COST_BASE` / `TOKEN_COST_GROWTH` | 18 / 2.8 |
 | `MERGE_COST_BASE` / `MERGE_COST_GROWTH` | 10 / 1.75 |
-| `ENEMY_HP_GROWTH` | 1.13 |
-| `BOSS_MULT` / `MINIBOSS_MULT` | 20 / 10 |
+| `ENEMY_HP_GROWTH` | 1.145 |
+| `BOSS_MULT` / `MINIBOSS_MULT` | 17 / 9 |
 | `SHIELD_BASE` / `SHIELD_PER_WAVE` | 100 / +10 |
 | `PRESTIGE_MIN_WAVE` | 20 |
 | `PRESTIGE_WAVE_DIV` / `PRESTIGE_EXP` / `BOSS_GS` | 5 / 1.5 / 2 |

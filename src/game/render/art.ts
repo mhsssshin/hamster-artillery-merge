@@ -7,12 +7,12 @@ export const YELLOW = '#FFC93C';
 export type Expr = 'idle' | 'fire' | 'reload' | 'hyped' | 'panic' | 'victory';
 type Ctx = CanvasRenderingContext2D;
 
-export const FAMILY_STYLE: Record<Family, { fur: string; shade: string; light: string; accent: string; ring: string }> = {
-  acorn: { fur: '#F6D98A', shade: '#E2B55C', light: '#FFF0BE', accent: '#A8672F', ring: '#C98A45' },
-  popcorn: { fur: '#F2A65A', shade: '#D57F38', light: '#FFC98E', accent: '#FF6B4A', ring: '#FF8A5C' },
-  walnut: { fur: '#C9D4E0', shade: '#97A9BF', light: '#EDF3F8', accent: '#7A4E2D', ring: '#9B6A44' },
-  chestnut: { fur: '#C98F5F', shade: '#A06A40', light: '#E5B489', accent: '#B4382E', ring: '#C4493C' },
-  sunflower: { fur: '#FFF1D6', shade: '#E8CFA0', light: '#FFFFFF', accent: '#2FA6A0', ring: '#FFC93C' },
+export const FAMILY_STYLE: Record<Family, { fur: string; shade: string; deep: string; light: string; accent: string; ring: string; iris: string }> = {
+  acorn: { fur: '#F6D98A', shade: '#E2B55C', deep: '#C08F3E', light: '#FFF0BE', accent: '#A8672F', ring: '#C98A45', iris: '#7A4E2D' },
+  popcorn: { fur: '#F2A65A', shade: '#D57F38', deep: '#B25E24', light: '#FFC98E', accent: '#FF6B4A', ring: '#FF8A5C', iris: '#8E3B2B' },
+  walnut: { fur: '#C9D4E0', shade: '#97A9BF', deep: '#71879E', light: '#EDF3F8', accent: '#7A4E2D', ring: '#9B6A44', iris: '#39445C' },
+  chestnut: { fur: '#C98F5F', shade: '#A06A40', deep: '#7A4E2D', light: '#E5B489', accent: '#B4382E', ring: '#C4493C', iris: '#4A2C17' },
+  sunflower: { fur: '#FFF1D6', shade: '#E8CFA0', deep: '#C9A86A', light: '#FFFFFF', accent: '#2FA6A0', ring: '#FFC93C', iris: '#2FA6A0' },
 };
 
 const cache = new Map<string, HTMLCanvasElement>();
@@ -38,15 +38,26 @@ export const ellipse = (p: Path2D, x: number, y: number, rx: number, ry: number)
   p.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
 };
 
-/** Outline-then-fill gives one clean contour around overlapping parts. */
-export function sticker(ctx: Ctx, parts: Path2D[], fill: string, rim = true): void {
+/** Outline-then-fill gives one clean contour around overlapping parts:
+ *  soft drop shadow, thick white sticker rim, bold ink line, then the fill. */
+export function sticker(ctx: Ctx, parts: Path2D[], fill: string, rim = true, shadow = false): void {
+  if (shadow) {
+    ctx.save();
+    ctx.translate(0, 3.5);
+    ctx.strokeStyle = 'rgba(43,33,24,.20)';
+    ctx.lineWidth = 13;
+    for (const p of parts) ctx.stroke(p);
+    ctx.fillStyle = 'rgba(43,33,24,.20)';
+    for (const p of parts) ctx.fill(p);
+    ctx.restore();
+  }
   if (rim) {
     ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 13;
     for (const p of parts) ctx.stroke(p);
   }
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 7;
   for (const p of parts) ctx.stroke(p);
   ctx.fillStyle = fill;
   for (const p of parts) ctx.fill(p);
@@ -82,7 +93,7 @@ export function star(p: Path2D, x: number, y: number, r: number, inner = 0.45, p
   p.closePath();
 }
 
-export function face(ctx: Ctx, expr: Expr, blink: boolean): void {
+export function face(ctx: Ctx, expr: Expr, blink: boolean, iris = '#5A3A22'): void {
   // muzzle
   shape(ctx, '#FFFBF0', (p) => ellipse(p, 50, 57, 17, 12), 0);
   // blush
@@ -103,8 +114,13 @@ export function face(ctx: Ctx, expr: Expr, blink: boolean): void {
       shape(ctx, '#fff', (p) => ellipse(p, x, 45, 7.5, 8.5));
       shape(ctx, INK, (p) => ellipse(p, x, 46, 2.6, 2.6), 0);
     } else {
-      shape(ctx, INK, (p) => ellipse(p, x, 45, 6, 7.5), 0);
-      shape(ctx, '#fff', (p) => { ellipse(p, x + 2, 42, 2.4, 2.6); ellipse(p, x - 2, 48.5, 1.2, 1.2); }, 0);
+      // layered eye: ink base, coloured iris, pupil, two catchlights, lash flick
+      shape(ctx, INK, (p) => ellipse(p, x, 45, 6.8, 8.4), 0);
+      shape(ctx, iris, (p) => ellipse(p, x, 46.5, 4.6, 5.6), 0);
+      shape(ctx, INK, (p) => ellipse(p, x, 46.5, 2.7, 3.4), 0);
+      shape(ctx, '#fff', (p) => { ellipse(p, x + 2.2, 42, 2.5, 2.7); ellipse(p, x - 2.2, 49.5, 1.3, 1.3); }, 0);
+      const side = i === 0 ? -1 : 1;
+      stroke(ctx, INK, 2.4, (p) => { p.moveTo(x + side * 5.5, 39); p.lineTo(x + side * 9, 36); });
     }
   });
 
@@ -117,6 +133,14 @@ export function face(ctx: Ctx, expr: Expr, blink: boolean): void {
   });
 
   shape(ctx, '#E8788A', (p) => { p.moveTo(46.5, 52); p.lineTo(53.5, 52); p.lineTo(50, 56); p.closePath(); }, 1.6);
+  shape(ctx, '#fff', (p) => ellipse(p, 48.6, 53, 1.2, 0.9), 0);
+  // cheek shading under the blush, so the muzzle reads round
+  ctx.globalAlpha = 0.35;
+  stroke(ctx, '#C98A6A', 2, (p) => {
+    p.moveTo(24, 62); p.quadraticCurveTo(30, 67, 37, 66);
+    p.moveTo(76, 62); p.quadraticCurveTo(70, 67, 63, 66);
+  });
+  ctx.globalAlpha = 1;
 
   if (expr === 'idle') {
     stroke(ctx, INK, 2.2, (p) => { p.moveTo(43, 59); p.quadraticCurveTo(46.5, 64, 50, 59); p.quadraticCurveTo(53.5, 64, 57, 59); });
@@ -125,7 +149,10 @@ export function face(ctx: Ctx, expr: Expr, blink: boolean): void {
     shape(ctx, '#8FD3FF', (p) => { p.moveTo(82, 28); p.quadraticCurveTo(90, 42, 82, 43); p.quadraticCurveTo(75, 42, 82, 28); });
   } else {
     shape(ctx, '#5A2430', (p) => { p.moveTo(42, 59); p.quadraticCurveTo(50, expr === 'fire' ? 70 : 75, 58, 59); p.closePath(); });
-    shape(ctx, '#fff', (p) => p.rect(46, 59, 8, 4.5), 1.4);
+    // tongue + buck teeth with a centre gap
+    shape(ctx, '#FF8FA3', (p) => ellipse(p, 50, expr === 'fire' ? 66.5 : 69, 4.6, 3), 0);
+    shape(ctx, '#fff', (p) => p.rect(45.6, 59, 8.8, 4.8), 1.4);
+    stroke(ctx, INK, 1.1, (p) => { p.moveTo(50, 59.4); p.lineTo(50, 63.4); });
   }
 }
 
@@ -155,11 +182,15 @@ export function boulderSprite(kind: EnemyKind, variant: number, phase = 0): HTML
     const outline = new Path2D();
     pts.forEach(([x, y], i) => (i ? outline.lineTo(x, y) : outline.moveTo(x, y)));
     outline.closePath();
-    sticker(ctx, [outline], base, false);
+    sticker(ctx, [outline], base, true, true);
     ctx.save();
     ctx.clip(outline);
     shape(ctx, dark, (p) => { p.moveTo(100, 20); p.lineTo(62, 56); p.lineTo(50, 74); p.lineTo(14, 80); p.lineTo(10, 100); p.lineTo(100, 100); p.closePath(); }, 0);
     shape(ctx, light, (p) => { p.moveTo(16, 34); p.lineTo(38, 12); p.lineTo(62, 14); p.lineTo(48, 32); p.lineTo(28, 42); p.closePath(); }, 0);
+    ctx.globalAlpha = 0.5;
+    shape(ctx, dark, (p) => { p.moveTo(100, 62); p.lineTo(100, 100); p.lineTo(38, 100); p.lineTo(62, 78); p.closePath(); }, 0);
+    ctx.globalAlpha = 1;
+    shape(ctx, '#fff', (p) => star(p, 30, 24, 5, 0.3, 4), 0);
     stroke(ctx, 'rgba(43,33,24,.5)', 1.6, (p) => { p.moveTo(48, 32); p.lineTo(62, 56); p.lineTo(88, 52); p.moveTo(28, 42); p.lineTo(30, 66); p.lineTo(50, 74); });
     ctx.restore();
 

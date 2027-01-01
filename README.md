@@ -1,6 +1,6 @@
 # 🐹 Hamster Artillery
 
-> **Status: Phase 1 플레이 가능 MVP (2026-12-28).** CrazyGames 제출은 하지 않았습니다.
+> **Status: Phase 1 MVP + 2027-01-01 코어 개편** (페이싱·리텐션 루프·온보딩·단일 파일 빌드·아트 강화). CrazyGames 제출은 하지 않았습니다.
 > 아트 QA 게이트(`[P1-A]`)를 통과하지 않았으므로 **"제출 준비 완료"로 부르지 않습니다.**
 > 플레이: https://mhsssshin.github.io/games/hamster-artillery/
 
@@ -10,7 +10,12 @@ npm run dev        # 개발 서버
 npm test           # sim 단위 테스트
 npm run build      # typecheck + dist/
 npm run test:e2e   # build 후 실행, playwright chromium 필요
+npm run balance    # 밸런스 봇 3종 × 50시드 (W5/W10/W20 도달 시간·벽 웨이브)
+npm run build:single # 단일 index.html (dist-single/)
+npm run budget     # 번들 크기 게이트 (dist gzip)
 ```
+
+**2027-01-01 실측 (낙관 금지):** 밸런스 봇(광고 액션 미사용) 조준 W20 첫 재입대 중앙값 9:21(p10 9:18/p90 9:26, 50/50 전멸 0), 적극 9:17, 방치 13:36. dist 92.1KiB raw / 37.1KiB gzip, 단일 파일 91.6KiB. 로컬 부팅→플레이 가능 125~246ms(네트워크 스로틀 없음, 4G 실측 아님). CTR·D1은 제출 전 측정 불가.
 
 **Lightweight 2D merge & idle shooter defense for CrazyGames — cute hamster squad vs. rolling boulders.**
 (TypeScript + Vite + Canvas 2D · 런타임 의존성 0 · 과금 없음 · 선택형 보상형 광고 전용)

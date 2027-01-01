@@ -22,7 +22,7 @@ describe('economy', () => {
     expect([WEAPON_NAMES[6][0], WEAPON_NAMES[24][0]]).toEqual(['Dual Popcorn SMG', 'Plasma Sunflower Cannon']);
   });
   it('computes drops and wave income', () => {
-    expect(dropSeeds('roller', 10)).toBe(7);
+    expect(dropSeeds('roller', 10)).toBe(6);
     expect(dropSeeds('boss', 20)).toBe(350);
     expect(seedsPerWave(20)).toBeGreaterThan(seedsPerWave(19));
   });

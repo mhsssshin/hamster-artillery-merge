@@ -55,7 +55,8 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], 
     await page.waitForTimeout(150);
   };
 
-  await clickHit('start');
+  // no title screen: a first session is already playing, with no popup
+  check(await page.evaluate(() => window.__ha.modal()) === null, `${tag}: first session opened a modal`);
   // drag the first twin onto the second
   const before = await page.evaluate(() => window.__ha.state().board.map((t) => t?.tier ?? 0));
   const [from, to] = [1, 2];
@@ -95,11 +96,21 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], 
   await page.evaluate(() => {
     const s = window.__ha.state();
     [8, 14, 20, 26, 3, 5, 0, 2, 1, 0, 0, 1, 4, 10, 16, 0].forEach((tier, i) => (s.board[i] = tier ? { tier, cool: 0 } : null));
-    s.wave = 10; s.cleared = 9; s.seeds = 2400; s.enemies.forEach((e) => (e.active = false)); s.toSpawn = []; s.phase = 'countdown'; s.phaseTicks = 1;
+    s.wave = 10; s.cleared = 9; s.seeds = 2400; s.enemies.forEach((e) => (e.active = false)); s.toSpawn = ['boss']; s.phase = 'fight'; s.spawnWait = 1;
     s.board.forEach((t) => t && (t.tier = Math.min(t.tier, 5)));
   });
   await page.waitForTimeout(5200);
   await page.screenshot({ path: `${OUT}/${tag}-boss.png` });
+
+  // HUD next-goal chip opens the daily supply/quest modal; claiming pays out once
+  await clickHit('dailyChip');
+  check(await page.evaluate(() => window.__ha.modal()) === 'daily', `${tag}: daily did not open from chip`);
+  await page.screenshot({ path: `${OUT}/${tag}-daily.png` });
+  const seedsBefore = await page.evaluate(() => window.__ha.state().seeds);
+  await clickHit('claimSupply');
+  check(await page.evaluate(() => window.__ha.state().seeds) === seedsBefore + 100, `${tag}: supply claim did not pay 100`);
+  check(await page.evaluate(() => window.__ha.retention().supplyDay) === 2, `${tag}: supply cycle did not advance`);
+  await clickHit('close');
 
   for (const [button, modal] of [['shop', 'shop'], ['academy', 'academy'], ['pause', 'pause']]) {
     await clickHit(button);
@@ -135,9 +146,9 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], 
   await page.waitForFunction(() => window.__ha && !document.getElementById('boot'));
   check(await page.evaluate(() => JSON.stringify(window.__ha.state().board.map((t) => t?.tier ?? 0))) === saved, `${tag}: board not restored`);
 
-  // re-enlist through the UI
+  // re-enlist through the UI (supply already claimed today, so no return modal)
   await page.waitForTimeout(200);
-  await clickHit('start');
+  check(await page.evaluate(() => window.__ha.modal()) === null, `${tag}: unexpected modal after reload`);
   await page.evaluate(() => { const s = window.__ha.state(); s.cleared = 20; s.meta.bestWave = 20; s.bossKills = 2; });
   await clickHit('academy');
   await clickHit('openPrestige');
@@ -167,9 +178,11 @@ for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [360, 640], 
   await page.reload();
   await page.waitForFunction(() => window.__ha && !document.getElementById('boot'));
   await page.waitForTimeout(200);
-  await clickHit('start');
   check(await page.evaluate(() => window.__ha.modal()) === 'offline', `${tag}: offline modal missing`);
   await page.screenshot({ path: `${OUT}/${tag}-offline.png` });
+  await clickHit('openDaily');
+  check(await page.evaluate(() => window.__ha.modal()) === 'daily', `${tag}: daily did not open from return modal`);
+  await clickHit('close');
 
   // a save from the 12-slot version loads into the 4×4 board
   const legacy = [1, 0, 7, 3, 0, 13, 0, 2, 19, 0, 25, 30];

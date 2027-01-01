@@ -22,7 +22,8 @@ export type SimInput =
   | { type: 'airstrike' }
   | { type: 'tech'; id: TechId }
   | { type: 'prestige'; double: boolean }
-  | { type: 'grantSeeds'; amount: number };
+  | { type: 'grantSeeds'; amount: number }
+  | { type: 'grantToken'; tier: number };
 
 export function supplyTicks(s: GameState): number {
   let seconds = SUPPLY_INTERVAL_S * (1 - 0.05 * s.meta.tech.supplyLine);
@@ -80,6 +81,9 @@ export function applyInput(s: GameState, input: SimInput, out: SimEvent[]): void
       break;
     case 'grantSeeds':
       s.seeds += Math.max(0, Math.floor(input.amount));
+      break;
+    case 'grantToken':
+      giveToken(s, Math.min(30, Math.max(1, Math.floor(input.tier))), out);
       break;
   }
 }

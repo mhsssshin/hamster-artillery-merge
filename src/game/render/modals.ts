@@ -3,6 +3,9 @@ import {
   PRESTIGE_MIN_WAVE, PRESTIGE_REPEAT_WAVE, REPAIR_COST, SHOP_MAX_TIER, TECH, TECH_IDS, techCost, TechId, tokenCost, WEAPON_NAMES,
 } from '../sim/balance';
 import { canPrestige, prestigeGain } from '../sim/prestige';
+import {
+  bonusClaimable, canClaimSupply, questClaimable, QuestId, RetentionState, SUPPLY_REWARDS, supplyReward,
+} from '../sim/retention';
 import type { GameState } from '../sim/state';
 import type { SimInput } from '../sim/tick';
 import { iconSprite } from './art';
@@ -10,7 +13,7 @@ import type { Rect } from './layout';
 import { compact, drawGunner } from './scene';
 import { button, L, panel, text } from './widgets';
 
-export type Modal = null | 'start' | 'pause' | 'shop' | 'academy' | 'prestige' | 'offline' | 'breach';
+export type Modal = null | 'pause' | 'shop' | 'academy' | 'prestige' | 'offline' | 'daily' | 'breach';
 
 export interface ModalHost {
   state: GameState;
@@ -25,7 +28,21 @@ export interface ModalHost {
   rewarded(then: () => void): void;
   claimOffline(multiplier: number): void;
   toggleMute(): void;
+  retention: RetentionState;
+  today: string;
+  claimSupply(): void;
+  claimQuest(index: number): void;
+  claimBonus(): void;
 }
+
+export const QUEST_TEXT: Record<QuestId, [string, string]> = {
+  kills: ['바위 부수기', 'Smash boulders'],
+  merges: ['무기 머지하기', 'Merge weapons'],
+  waves: ['웨이브 클리어', 'Clear waves'],
+  buys: ['상점에서 구매', 'Buy from the shop'],
+  supply: ['보급 탭하기', 'Tap supply'],
+  boss: ['미니보스·보스 처치', 'Beat a mini/boss'],
+};
 
 const TECH_TEXT: Record<TechId, [string, string, string, string]> = {
   firepower: ['화력 훈련', 'Firepower', '데미지 +8%', 'Damage +8%'],
@@ -57,18 +74,6 @@ function sheet(ctx: CanvasRenderingContext2D, host: ModalHost, width: number, he
 export function drawModal(ctx: CanvasRenderingContext2D, modal: Modal, host: ModalHost): void {
   const s = host.state;
   const p = host.pressed;
-  if (modal === 'start') {
-    const f = host.frame;
-    ctx.fillStyle = 'rgba(30,20,12,.45)';
-    ctx.fillRect(-2000, -2000, 6000, 6000);
-    const size = Math.min(f.w * 0.62, f.h * 0.42);
-    drawGunner(ctx, 3, f.x + f.w / 2 - size * 0.08, f.y + f.h * 0.46 - Math.abs(Math.sin(host.time * 3)) * 8, size, 'hyped', host.time, 0, 0);
-    text(ctx, 'Hamster Artillery', f.x + f.w / 2, f.y + f.h * 0.14, Math.min(40, f.w * 0.09), { color: '#FFC93C', outline: 8, max: f.w - 20 });
-    text(ctx, L('해바라기씨 벙커를 지켜라!', 'Defend the seed bunker!'), f.x + f.w / 2, f.y + f.h * 0.14 + 34, 15, { color: '#fff', outline: 4, max: f.w - 20 });
-    const bw = Math.min(260, f.w - 40);
-    button(ctx, 'start', { x: f.x + (f.w - bw) / 2, y: f.y + f.h - Math.max(76, f.h * 0.17), w: bw, h: 60 }, { label: L('탭해서 출격!', 'TAP TO DEPLOY!'), size: 22, pressed: p }, () => host.open(null));
-    return;
-  }
   if (modal === 'pause') {
     const b = sheet(ctx, host, 320, 250, L('잠시 멈춤', 'Paused'), true);
     button(ctx, 'resume', { x: b.x + 24, y: b.y + 60, w: b.w - 48, h: 52 }, { label: L('계속하기', 'Resume'), pressed: p }, () => host.open(null));
@@ -132,14 +137,110 @@ export function drawModal(ctx: CanvasRenderingContext2D, modal: Modal, host: Mod
     return;
   }
   if (modal === 'offline') {
-    // closing keeps the reward; it is offered again on the next visit
-    const b = sheet(ctx, host, 340, 280, L('돌아왔군요!', 'Welcome back!'), false);
+    // Return modal: offline earnings + today's supply + quest status in one place.
+    // closing keeps every reward; they are offered again on the next visit
+    const r = host.retention;
+    const b = sheet(ctx, host, 360, 400, L('돌아왔군요!', 'Welcome back!'), false);
     button(ctx, 'offlineLater', { x: b.x + b.w - 68, y: b.y + 8, w: 60, h: 40 }, { label: L('나중에', 'Later'), fill: '#fff', size: 12, pressed: p }, () => host.open(null));
-    ctx.drawImage(iconSprite('seed'), b.x + b.w / 2 - 28, b.y + 48, 56, 56);
-    text(ctx, `+${compact(host.offline)}`, b.x + b.w / 2, b.y + 122, 26);
-    text(ctx, L('자리를 비운 동안 모은 씨앗 (8시간 최대)', 'Seeds gathered while away (8h max)'), b.x + b.w / 2, b.y + 146, 11, { color: '#6B5236', max: b.w - 20 });
-    button(ctx, 'offlinePlain', { x: b.x + 20, y: b.y + 164, w: b.w - 40, h: 48 }, { label: L('그냥 받기', 'Collect'), pressed: p }, () => host.claimOffline(1));
-    button(ctx, 'offlineDouble', { x: b.x + 20, y: b.y + 220, w: b.w - 40, h: 48 }, { label: `${host.adLabel} ${L('2배 받기', 'Collect 2×')} (+${compact(host.offline * 2)})`, fill: '#BFE6FF', pressed: p }, () => host.rewarded(() => host.claimOffline(2)));
+    ctx.drawImage(iconSprite('seed'), b.x + 24, b.y + 52, 44, 44);
+    text(ctx, `+${compact(host.offline)}`, b.x + 78, b.y + 68, 24, { align: 'left' });
+    text(ctx, L('자리를 비운 동안 모은 씨앗 (8시간 최대)', 'Seeds gathered while away (8h max)'), b.x + 78, b.y + 90, 11, { align: 'left', color: '#6B5236', max: b.w - 90 });
+    const supplyReady = canClaimSupply(r, host.today);
+    const reward = supplyReward(r);
+    text(ctx, supplyReady
+      ? L(`오늘의 해바라기 보급 D${r.supplyDay}: 씨앗 ${reward.seeds}${reward.golden ? ` + 황금 ${reward.golden}` : ''}`,
+          `Today's supply D${r.supplyDay}: ${reward.seeds} seeds${reward.golden ? ` + ${reward.golden} gold` : ''}`)
+      : L('오늘의 보급은 이미 받았어요', "Today's supply already claimed"),
+      b.x + b.w / 2, b.y + 122, 13, { color: supplyReady ? '#B9791C' : '#8A6A3C', max: b.w - 24 });
+    const doneCount = r.quests.filter((q) => q.claimed).length;
+    const readyCount = r.quests.filter(questClaimable).length;
+    text(ctx, L(`일일 퀘스트 ${doneCount}/3 완료${readyCount ? ` · 보상 ${readyCount}개 대기` : ''}`,
+        `Daily quests ${doneCount}/3 done${readyCount ? ` · ${readyCount} reward(s) waiting` : ''}`),
+      b.x + b.w / 2, b.y + 144, 13, { color: '#6B5236', max: b.w - 24 });
+    button(ctx, 'offlinePlain', { x: b.x + 20, y: b.y + 166, w: b.w - 40, h: 48 }, { label: L('그냥 받기', 'Collect'), pressed: p }, () => host.claimOffline(1));
+    button(ctx, 'offlineDouble', { x: b.x + 20, y: b.y + 222, w: b.w - 40, h: 48 }, { label: `${host.adLabel} ${L('2배 받기', 'Collect 2×')} (+${compact(host.offline * 2)})`, fill: '#BFE6FF', pressed: p }, () => host.rewarded(() => host.claimOffline(2)));
+    button(ctx, 'openDaily', { x: b.x + 20, y: b.y + 278, w: b.w - 40, h: 48 }, {
+      label: L('해바라기 보급 · 일일 퀘스트', 'Daily supply & quests'), fill: '#FFE27A', pressed: p,
+    }, () => host.open('daily'));
+    text(ctx, L('보급은 건너뛰어도 사라지지 않아요', 'Supply never expires if you skip a day'), b.x + b.w / 2, b.y + 348, 11, { color: '#8A6A3C', max: b.w - 24 });
+    return;
+  }
+  if (modal === 'daily') {
+    const r = host.retention;
+    const b = sheet(ctx, host, 400, 520, L('해바라기 보급', 'Sunflower Supply'), true);
+    const supplyReady = canClaimSupply(r, host.today);
+    const compactMode = b.h < 470; // landscape / small embeds: shrink every row to fit
+    if (!compactMode) {
+      text(ctx, r.streak > 1
+        ? L(`${r.streak}일 연속 출석 중! 건너뛰어도 보급은 유지돼요`, `${r.streak}-day streak! Skipping never loses supply`)
+        : L('매일 접속하면 보급이 커져요. 건너뛰어도 유지돼요', 'Come back daily for bigger supply. Skipping is fine'),
+        b.x + b.w / 2, b.y + 52, 12, { color: '#6B5236', max: b.w - 120 });
+    }
+    // 7-day track: claimed days behind, today pulsing, future days dimmed
+    const gap = 6;
+    const boxW = (b.w - 28 - gap * 6) / 7;
+    const boxH = compactMode ? 54 : 78;
+    const supplyY = b.y + (compactMode ? 46 : 66);
+    for (let i = 0; i < 7; i++) {
+      const day = i + 1;
+      const x = b.x + 14 + i * (boxW + gap);
+      const isToday = day === r.supplyDay && supplyReady;
+      const claimed = !supplyReady && day === ((r.supplyDay + 5) % 7) + 1;
+      const pulse = isToday ? Math.sin(host.time * 6) * 2 : 0;
+      ctx.save();
+      ctx.translate(x + boxW / 2, supplyY + boxH / 2);
+      ctx.scale(1 + pulse / 200, 1 + pulse / 200);
+      ctx.translate(-boxW / 2, -boxH / 2);
+      panel(ctx, { x: 0, y: 0, w: boxW, h: boxH }, isToday ? '#FFE27A' : claimed ? '#CDEBCB' : '#F4E7C5', 10, isToday ? 3.5 : 2.5);
+      ctx.restore();
+      const icon = SUPPLY_REWARDS[i].golden ? 'gold' : 'seed';
+      const iconSize = compactMode ? 18 : 26;
+      ctx.globalAlpha = isToday || claimed ? 1 : 0.55;
+      ctx.drawImage(iconSprite(icon), x + boxW / 2 - iconSize / 2, supplyY + (compactMode ? 13 : 16), iconSize, iconSize);
+      ctx.globalAlpha = 1;
+      text(ctx, `D${day}`, x + boxW / 2, supplyY + 9, 11, { color: '#8A6A3C' });
+      if (SUPPLY_REWARDS[i].golden && !compactMode) {
+        text(ctx, `+${SUPPLY_REWARDS[i].golden}★`, x + boxW / 2, supplyY + boxH - 24, 10, { color: '#B9791C' });
+      }
+      text(ctx, claimed ? '✓' : compact(SUPPLY_REWARDS[i].seeds), x + boxW / 2, supplyY + boxH - 10, 12, { max: boxW - 4 });
+    }
+    const claimY = supplyY + boxH + 10;
+    const claimH = compactMode ? 40 : 50;
+    button(ctx, 'claimSupply', { x: b.x + 20, y: claimY, w: b.w - 40, h: claimH }, {
+      label: supplyReady
+        ? L(`D${r.supplyDay} 보급 받기 (+${supplyReward(r).seeds} 씨앗)`, `Claim D${r.supplyDay} (+${supplyReward(r).seeds} seeds)`)
+        : L('오늘 보급 완료 — 내일 또 와요!', 'Claimed today — see you tomorrow!'),
+      enabled: supplyReady, fill: '#4FD1A5', pressed: p,
+    }, () => host.claimSupply());
+    // daily quests
+    const questTitleY = claimY + claimH + (compactMode ? 16 : 24);
+    text(ctx, L('일일 퀘스트', 'Daily Quests'), b.x + 16, questTitleY, 16, { align: 'left' });
+    const rowH = compactMode ? 40 : 54;
+    const rowGap = compactMode ? 6 : 8;
+    r.quests.forEach((q, i) => {
+      const y = questTitleY + 10 + i * (rowH + rowGap);
+      const ready = questClaimable(q);
+      panel(ctx, { x: b.x + 14, y, w: b.w - 28, h: rowH }, q.claimed ? '#EDE4CC' : ready ? '#FFF0BE' : '#FFF8E3', 12, 2.5);
+      const [ko, en] = QUEST_TEXT[q.id];
+      text(ctx, `${L(ko, en)} ${q.progress}/${q.target}`, b.x + 26, y + rowH * 0.32, 14, { align: 'left', max: b.w - 150 });
+      const barW = b.w - 170;
+      ctx.fillStyle = '#E3D3AC';
+      ctx.beginPath(); ctx.roundRect(b.x + 26, y + rowH * 0.62, barW, 9, 5); ctx.fill();
+      ctx.fillStyle = q.claimed ? '#B9A87E' : '#4FD1A5';
+      if (q.progress > 0) {
+        ctx.beginPath(); ctx.roundRect(b.x + 26, y + rowH * 0.62, Math.max(10, barW * (q.progress / q.target)), 9, 5); ctx.fill();
+      }
+      button(ctx, `claimQuest${i}`, { x: b.x + b.w - 122, y: y + 5, w: 108, h: rowH - 10 }, {
+        label: q.claimed ? L('완료 ✓', 'Done ✓') : `+${compact(q.reward)}`,
+        enabled: ready, fill: '#FFE27A', size: 14, pressed: p,
+      }, () => host.claimQuest(i));
+    });
+    const bonusY = questTitleY + 10 + 3 * (rowH + rowGap) + 2;
+    button(ctx, 'claimBonus', { x: b.x + 20, y: bonusY, w: b.w - 40, h: compactMode ? 38 : 48 }, {
+      label: r.bonusClaimed ? L('3종 완료 보너스 수령 완료 ✓', 'All-3 bonus claimed ✓')
+        : L('퀘스트 3종 완료 보너스', 'Complete all 3 for a bonus'),
+      enabled: bonusClaimable(r), fill: '#FFC93C', pressed: p,
+    }, () => host.claimBonus());
     return;
   }
   if (modal === 'breach') {

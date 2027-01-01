@@ -17,11 +17,11 @@ describe('waves', () => {
     expect(buildWave(s)).toContain('mini');
   });
   it('follows the count, interval, HP and biome formulas', () => {
-    expect([1, 8, 22].map(enemyCount)).toEqual([5, 7, 12]);
-    expect(spawnInterval(1)).toBeCloseTo(1.58);
-    expect(spawnInterval(60)).toBe(0.8);
-    expect([1, 10, 20].map((w) => enemyHp('roller', w))).toEqual([40, 120, 408]);
-    expect(enemyHp('boss', 10)).toBe(2400);
+    expect([1, 8, 22].map(enemyCount)).toEqual([8, 12, 21]);
+    expect(spawnInterval(1)).toBeCloseTo(2.272);
+    expect(spawnInterval(60)).toBe(1.1);
+    expect([1, 10, 20].map((w) => enemyHp('roller', w))).toEqual([44, 149, 576]);
+    expect(enemyHp('boss', 10)).toBe(2533);
     expect([1, 11, 21, 31, 41, 51].map(biomeOf)).toEqual([0, 1, 2, 3, 4, 0]);
   });
   it('spawns at unpredictable continuous x inside the field', () => {

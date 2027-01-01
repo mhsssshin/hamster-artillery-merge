@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node e2e/smoke.mjs"
+    "test:e2e": "node e2e/smoke.mjs",
+    "build:single": "node scripts/build-single.mjs",
+    "balance": "node scripts/balance.mjs",
+    "budget": "node scripts/budget.mjs"
   },
   "devDependencies": {
     "playwright": "1.57.0",

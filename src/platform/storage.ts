@@ -1,8 +1,9 @@
 import { SAVE_BACKUP_KEY, SAVE_KEY } from '../config';
 import { MAX_TIER, SLOTS, TECH, TECH_IDS } from '../game/sim/balance';
+import { createRetention, QUEST_POOL, RetentionState } from '../game/sim/retention';
 import { createMeta, createRun, GameState, maxShieldFor, Meta, Token } from '../game/sim/state';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveData {
   v: number;
@@ -15,11 +16,12 @@ export interface SaveData {
   pendingOffline: number;
   settings: { muted: boolean };
   tutorialDone: boolean;
+  retention: RetentionState;
 }
 
 export interface KeyValueStore { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
-export function serialize(s: GameState, extra: Pick<SaveData, 'lastSeenAt' | 'pendingOffline' | 'settings' | 'tutorialDone'>): SaveData {
+export function serialize(s: GameState, extra: Pick<SaveData, 'lastSeenAt' | 'pendingOffline' | 'settings' | 'tutorialDone' | 'retention'>): SaveData {
   return {
     v: SAVE_VERSION,
     meta: s.meta,
@@ -33,6 +35,35 @@ export function serialize(s: GameState, extra: Pick<SaveData, 'lastSeenAt' | 'pe
 
 const num = (v: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+const dayKey = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+
+/** Retention arrived in save v2; older saves get a fresh loop, damaged fields are clamped. */
+function migrateRetention(raw: unknown): RetentionState {
+  const r = createRetention();
+  if (!raw || typeof raw !== 'object') return r;
+  const d = raw as Record<string, any>;
+  r.supplyDay = Math.floor(num(d.supplyDay, 1, 1, 7));
+  r.lastClaimDay = dayKey(d.lastClaimDay);
+  r.streak = Math.floor(num(d.streak, 0));
+  r.totalClaimDays = Math.floor(num(d.totalClaimDays, 0));
+  r.questsDay = dayKey(d.questsDay);
+  r.bonusClaimed = !!d.bonusClaimed;
+  if (Array.isArray(d.quests)) {
+    r.quests = d.quests.slice(0, 3).flatMap((q: any) => {
+      const def = QUEST_POOL.find((x) => x.id === q?.id);
+      if (!def) return [];
+      const target = Math.floor(num(q.target, def.target, 1, 100000));
+      return [{
+        id: def.id, target,
+        progress: Math.floor(num(q.progress, 0, 0, target)),
+        reward: Math.floor(num(q.reward, def.reward, 0, 1000000)),
+        claimed: !!q.claimed,
+      }];
+    });
+  }
+  return r;
+}
 
 /** Accept any older or damaged shape and return a valid save, or null if unusable. */
 export function migrate(raw: unknown): SaveData | null {
@@ -67,6 +98,7 @@ export function migrate(raw: unknown): SaveData | null {
     pendingOffline: Math.floor(num(data.pendingOffline, 0)),
     settings: { muted: !!data.settings?.muted },
     tutorialDone: !!data.tutorialDone,
+    retention: migrateRetention(data.retention),
   };
 }
 
