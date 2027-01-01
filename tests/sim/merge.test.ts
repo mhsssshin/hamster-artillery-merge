@@ -83,10 +83,57 @@ describe('merge', () => {
   it('auto-merges the lowest pair first', () => {
     const s = newRun();
     s.seeds = 1000;
+    s.board[4] = token(4);
     s.board[5] = token(3);
     s.board[6] = token(3);
+    s.board[7] = token(5);
     autoMergeOnce(s, []);
     expect(s.board.filter((t) => t?.tier === 2)).toHaveLength(1);
     expect(s.board.filter((t) => t?.tier === 3)).toHaveLength(2);
+  });
+  it('supply covers bare lanes first and compacts against the wall', () => {
+    const s = newRun(); // tokens in lanes 1 and 2, top row
+    giveToken(s, 1, []);
+    giveToken(s, 1, []);
+    expect(s.board[0]?.tier).toBe(1); // bare lane 0, top row — not a bottom corner
+    expect(s.board[3]?.tier).toBe(1); // bare lane 3 next
+    expect(s.board.slice(4).every((t) => t === null)).toBe(true);
+  });
+  it('auto-merge spreads spare guns over bare lanes instead of stacking one lane', () => {
+    const s = newRun();
+    s.board.fill(null);
+    s.board[1] = token(6);
+    s.board[9] = token(5); // lane 1 stacked, lanes 0 and 2 bare
+    s.board[11] = token(4);
+    autoMergeOnce(s, []);
+    expect(s.board[0]?.tier).toBe(5); // weakest spare covers lane 0
+    expect(s.board[9]).toBeNull();
+    expect([0, 1, 3].every((c) => s.board.some((t, i) => t && i % 4 === c))).toBe(true);
+  });
+  it('auto-merge never merges the board below one gun per lane', () => {
+    const s = newRun();
+    s.seeds = 100000;
+    s.board.fill(null);
+    s.board[0] = token(1);
+    s.board[1] = token(1);
+    s.board[2] = token(2);
+    s.board[3] = token(3);
+    expect(autoMergeOnce(s, [])).toBe(false);
+    expect(s.board.filter(Boolean)).toHaveLength(4);
+  });
+  it('auto-merge prefers a pair that leaves no lane bare over a lower pair', () => {
+    const s = newRun();
+    s.seeds = 100000;
+    s.board.fill(null);
+    s.board[0] = token(1); // sole gun of lane 0
+    s.board[1] = token(1); // sole gun of lane 1 — merging these bares a lane
+    s.board[2] = token(2); // same-lane pair in lane 2, which keeps a spare
+    s.board[6] = token(2);
+    s.board[10] = token(5);
+    s.board[3] = token(4);
+    expect(autoMergeOnce(s, [])).toBe(true);
+    expect(s.board.filter((t) => t?.tier === 1)).toHaveLength(2); // low pair untouched
+    expect(s.board.filter((t) => t?.tier === 3)).toHaveLength(1); // same-lane pair merged
+    expect([0, 1, 2, 3].every((c) => s.board.some((t, i) => t && i % 4 === c))).toBe(true);
   });
 });

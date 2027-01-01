@@ -8,17 +8,51 @@ export function canMerge(a: Token | null, b: Token | null): boolean {
   return !!a && !!b && a.tier === b.tier && a.tier < MAX_TIER;
 }
 
-/** Empty slot in the lane with the fewest weapons, so free supply covers bare lanes first. */
+const laneOf = (slot: number) => slot % GRID_COLS;
+
+function laneCounts(s: GameState): number[] {
+  const counts = new Array(GRID_COLS).fill(0);
+  s.board.forEach((t, i) => { if (t) counts[laneOf(i)]++; });
+  return counts;
+}
+
+/**
+ * Empty slot in the lane with the fewest weapons, so free supply covers bare
+ * lanes first. Ties go to the topmost slot: supply compacts against the wall
+ * instead of scattering tokens into the bottom corners.
+ */
 export function freeSlot(s: GameState): number {
+  const counts = laneCounts(s);
   let best = -1;
   let bestCount = 99;
-  for (let i = SLOTS - 1; i >= 0; i--) {
+  for (let i = 0; i < SLOTS; i++) {
     if (s.board[i]) continue;
-    let count = 0;
-    for (let j = i % GRID_COLS; j < SLOTS; j += GRID_COLS) if (s.board[j]) count++;
-    if (count < bestCount) { bestCount = count; best = i; }
+    if (counts[laneOf(i)] < bestCount) { bestCount = counts[laneOf(i)]; best = i; }
   }
   return best;
+}
+
+/**
+ * A lane with no token is a bare battlefield position ("빈 자리!"). While any
+ * lane is bare and another lane holds a spare gun, move that lane's weakest
+ * token over so every position stays armed.
+ */
+function coverBareLanes(s: GameState, out: SimEvent[]): void {
+  for (;;) {
+    const counts = laneCounts(s);
+    const bare = counts.indexOf(0);
+    if (bare < 0) return;
+    const donor = counts.indexOf(Math.max(...counts));
+    if (counts[donor] < 2) return;
+    let from = -1;
+    for (let i = donor; i < SLOTS; i += GRID_COLS) {
+      if (s.board[i] && (from < 0 || s.board[i]!.tier < s.board[from]!.tier)) from = i;
+    }
+    const to = bare; // top row of the bare lane
+    s.board[to] = s.board[from];
+    s.board[from] = null;
+    out.push({ type: 'place', slot: to, tier: s.board[to]!.tier });
+  }
 }
 
 /** Board first, then the belt, then exchanged for seeds. */
@@ -79,18 +113,36 @@ export function buyToken(s: GameState, tier: number, out: SimEvent[]): boolean {
   return true;
 }
 
-/** Merge the lowest affordable pair. Deterministic: lowest tier, then lowest slot index. */
+/**
+ * Auto-merge must never weaken the wall: it first spreads spare guns over bare
+ * lanes, refuses to merge the board below one gun per lane (belt refills
+ * count), and among affordable pairs prefers one that leaves no lane bare,
+ * then the lowest tier. The result lands in the sparser lane.
+ */
 export function autoMergeOnce(s: GameState, out: SimEvent[]): boolean {
+  coverBareLanes(s, out);
+  const tokens = s.board.filter(Boolean).length;
+  if (tokens + Math.min(s.belt.length, SLOTS - tokens) <= GRID_COLS) return false;
+  const counts = laneCounts(s);
   let from = -1;
   let to = -1;
-  let tier = 99;
+  let best: number[] | null = null;
   for (let i = 0; i < SLOTS; i++) {
     for (let j = i + 1; j < SLOTS; j++) {
       const a = s.board[i];
-      if (a && a.tier < tier && canMerge(a, s.board[j]) && s.seeds >= mergeCost(a.tier)) {
-        tier = a.tier; from = j; to = i;
-      }
+      if (!a || !canMerge(a, s.board[j]) || s.seeds < mergeCost(a.tier)) continue;
+      const dest = counts[laneOf(i)] <= counts[laneOf(j)] ? i : j;
+      const src = dest === i ? j : i;
+      const after = [...counts];
+      after[laneOf(src)]--;
+      // belt tokens drain into the sparsest lanes right after the merge
+      const bare = Math.max(0, after.filter((c) => c === 0).length - s.belt.length);
+      const score = [bare, a.tier, counts[laneOf(dest)], dest, src];
+      const better = !best || score.some((v, k) => v < best![k] && score.slice(0, k).every((u, m) => u === best![m]));
+      if (better) { best = score; from = src; to = dest; }
     }
   }
-  return from >= 0 && moveToken(s, from, to, out);
+  if (from < 0 || !moveToken(s, from, to, out)) return false;
+  coverBareLanes(s, out);
+  return true;
 }
